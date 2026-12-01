@@ -20,6 +20,8 @@ export type ReviewStatusKey =
   | "interviewed"
   | "rejected"
   | "hired"
+  | "hired_left"
+  | "stale"
   | "on_hold";
 
 export type ReviewStatusEventRow = {
@@ -45,6 +47,8 @@ const STATUS_STYLE: Partial<Record<ReviewStatusKey, string>> = {
   interviewed: "bg-violet-100 text-violet-900",
   rejected: "bg-rose-100 text-rose-900",
   hired: "bg-emerald-200 text-emerald-950",
+  hired_left: "bg-slate-200 text-slate-800",
+  stale: "bg-muted text-muted-foreground",
   on_hold: "bg-orange-100 text-orange-900",
 };
 

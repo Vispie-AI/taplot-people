@@ -257,6 +257,12 @@ export default async function CandidatesPage({ searchParams }: CandidatesPagePro
         </p>
       ) : null}
 
+      {isQueue && reviewQueue.statusTotal > 0 ? (
+        <p className="text-[13px] text-soft-ink" data-testid="review-queue-status-hidden">
+          {t("statusHidden", { count: reviewQueue.statusTotal })}
+        </p>
+      ) : null}
+
       {isQueue ? (
         queueListedTotal === 0 ? (
           <EmptyState

@@ -13,6 +13,8 @@ export const CANDIDATE_REVIEW_STATUSES = [
   "interviewed",
   "rejected",
   "hired",
+  "hired_left",
+  "stale",
   "on_hold",
 ] as const;
 

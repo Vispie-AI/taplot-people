@@ -111,6 +111,7 @@ describe.skipIf(!runPipelineIntegration)("dashboard widgets: permission and scop
       total: 0,
       waitingOverWeek: 0,
       staleTotal: 0,
+      statusTotal: 0,
       items: [],
     });
 

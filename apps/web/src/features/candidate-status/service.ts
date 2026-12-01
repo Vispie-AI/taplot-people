@@ -63,7 +63,8 @@ export type StatusErrorCode =
   | "actor_not_allowed"
   | "event_key_conflict"
   | "invalid_occurred_at"
-  | "invalid_hold_until";
+  | "invalid_hold_until"
+  | "reason_required";
 
 export class CandidateStatusError extends Error {
   constructor(
@@ -81,6 +82,7 @@ const ERROR_MESSAGES: Record<StatusErrorCode, string> = {
   event_key_conflict: "This eventKey was already used for another candidate.",
   invalid_occurred_at: "occurredAt cannot be in the future.",
   invalid_hold_until: "holdUntil must be after occurredAt.",
+  reason_required: "A system actor closing a person with force needs a reason.",
 };
 
 function fail(code: StatusErrorCode): never {
@@ -99,6 +101,8 @@ const DEFAULT_ACTION: Record<ReviewStatus, string> = {
   interviewed: "interviewed",
   rejected: "rejected",
   hired: "hired",
+  hired_left: "hired",
+  stale: "expired",
   on_hold: "hold",
 };
 
@@ -179,6 +183,12 @@ export type RecordStatusInput = {
   eventKey?: string;
   holdUntil?: Date;
   force?: boolean;
+  /**
+   * Offer the narrow `system` + `force` door that closes a person (rejected,
+   * hired, hired_left) when no human has decided yet. Only the REST routes set
+   * it; the MCP tools and the dashboard never do.
+   */
+  allowSystemForce?: boolean;
   /** API key name, MCP client name or `dashboard:<user id>`. */
   recordedBy: string;
   /** For tests. */
@@ -191,9 +201,13 @@ export type RecordStatusResult = {
   status: ReviewStatus;
   previousStatus: ReviewStatus;
   changed: boolean;
+  /** A system actor closed the person through the REST `force` door. */
+  forced: boolean;
   replayed: boolean;
   event: StatusEventView;
 };
+
+const FORCED_CLOSE_STATUSES = ["rejected", "hired", "hired_left"];
 
 /**
  * Append one event and, when the rules allow, move the candidate. One
@@ -240,6 +254,8 @@ export async function recordCandidateStatusEvent(input: RecordStatusInput): Prom
         status: current,
         previousStatus: asStatus(existing.fromStatus),
         changed: existing.changed,
+        // Only the force door lets a system actor write a closed status.
+        forced: existing.changed && existing.actorKind === "system" && FORCED_CLOSE_STATUSES.includes(existing.toStatus),
         replayed: true,
         event: eventView(existing),
       };
@@ -256,6 +272,8 @@ export async function recordCandidateStatusEvent(input: RecordStatusInput): Prom
       force: input.force,
       occurredAt,
       requestedHoldUntil: input.holdUntil,
+      reason: input.reason,
+      allowSystemForce: input.allowSystemForce,
     });
     if (!decision.ok) fail(decision.error);
 
@@ -303,6 +321,7 @@ export async function recordCandidateStatusEvent(input: RecordStatusInput): Prom
       status: decision.nextStatus,
       previousStatus: current,
       changed: decision.changed,
+      forced: decision.changed && decision.reason === "forced" && input.actor.kind === "system",
       replayed: false,
       event: eventView(event),
     };
@@ -359,6 +378,7 @@ export async function setCandidateStatus(
       requested: input.status,
       actorKind: input.actor.kind,
       changed: result.changed,
+      forced: result.forced,
       replayed: result.replayed,
     });
   }
@@ -372,6 +392,7 @@ export type BatchStatusResult = {
     status: ReviewStatus;
     previousStatus: ReviewStatus;
     changed: boolean;
+    forced: boolean;
     replayed: boolean;
   }>;
   unresolved: Array<{ index: number; reason: StatusErrorCode }>;
@@ -386,6 +407,8 @@ export async function setCandidateStatusBatch(input: {
   items: BatchItem[];
   recordedBy: string;
   audit: StatusWriteAudit;
+  /** The REST batch endpoint offers the system `force` door. */
+  allowSystemForce?: boolean;
 }): Promise<BatchStatusResult> {
   const result: BatchStatusResult = { results: [], unresolved: [] };
   for (const [index, item] of input.items.entries()) {
@@ -404,6 +427,7 @@ export async function setCandidateStatusBatch(input: {
         eventKey: item.eventKey,
         holdUntil: item.holdUntil ? new Date(item.holdUntil) : undefined,
         force: item.force,
+        allowSystemForce: input.allowSystemForce,
         recordedBy: input.recordedBy,
       });
       result.results.push({
@@ -412,6 +436,7 @@ export async function setCandidateStatusBatch(input: {
         status: written.status,
         previousStatus: written.previousStatus,
         changed: written.changed,
+        forced: written.forced,
         replayed: written.replayed,
       });
     } catch (error) {

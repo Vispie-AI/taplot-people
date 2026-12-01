@@ -11,6 +11,7 @@ export type PushDecision = "allow" | "block" | "resubmit" | "unknown";
 export type PushReason =
   | "new"
   | "hold_expired"
+  | "stale"
   | "already_pushed"
   | "already_reviewed"
   | "in_interview_process"
@@ -55,7 +56,11 @@ export function baseDecision(
       return { decision: "block", reason: "in_interview_process" };
     case "rejected":
     case "hired":
+    case "hired_left":
       return { decision: "block", reason: "closed" };
+    case "stale":
+      // Expired without follow-up: nobody has looked at this person, so they may be pushed.
+      return { decision: "allow", reason: "stale" };
     case "on_hold":
       return isHoldExpired(status, holdUntil, now)
         ? { decision: "allow", reason: "hold_expired" }
@@ -63,7 +68,10 @@ export function baseDecision(
   }
 }
 
-/** Statuses that stay blocked even when the caller has new information. */
+/**
+ * Statuses that stay blocked even when the caller has new information. `hired`
+ * never resubmits; `hired_left` (who has left) behaves like `rejected` and may.
+ */
 const NEW_INFO_CANNOT_REOPEN: ReadonlySet<ReviewStatus> = new Set(["scheduling", "interviewed", "hired"]);
 
 export function hasNewInfo(newInfo: NewInfo | undefined): boolean {
@@ -104,9 +112,12 @@ function advancement(subject: CheckSubject, now: Date): number {
       return 6;
     case "on_hold":
       return isHoldExpired("on_hold", subject.holdUntil, now) ? 1 : 7;
+    case "stale":
+      return 1;
     case "rejected":
       return 8;
     case "hired":
+    case "hired_left":
       return 9;
   }
 }

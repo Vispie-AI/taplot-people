@@ -1865,6 +1865,7 @@
       "queueDone": "{count, plural, one {Je bent aan het einde van de wachtrij. # sollicitatie wacht nog op je beoordeling.} other {Je bent aan het einde van de wachtrij. # sollicitaties wachten nog op je beoordeling.}}",
       "queueLimitHint": "De {shown} langst wachtende worden getoond. Begin met beoordelen om alle {total} langs te gaan.",
       "staleNote": "{count, plural, =0 {Er zijn geen cv-beoordelingen verborgen.} one {# cv-beoordeling ouder dan 3 maanden is verborgen (al meer dan 90 dagen geen activiteit).} other {# cv-beoordelingen ouder dan 3 maanden zijn verborgen (al meer dan 90 dagen geen activiteit).}}",
+      "statusHidden": "{count, plural, one {# verborgen omdat de beoordelingsstatus is afgehandeld} other {# verborgen omdat hun beoordelingsstatus is afgehandeld}}",
       "staleShown": "{count, plural, =0 {Geen cv-beoordelingen ouder dan 3 maanden.} one {Inclusief # cv-beoordeling ouder dan 3 maanden (al meer dan 90 dagen geen activiteit).} other {Inclusief # cv-beoordelingen ouder dan 3 maanden (al meer dan 90 dagen geen activiteit).}}",
       "staleShow": "Toon ouder dan 3 maanden",
       "staleHide": "Verberg ouder dan 3 maanden",
@@ -4773,7 +4774,9 @@
           "scheduling": "Gesprek wordt gepland",
           "interviewed": "Gesprek gehad",
           "rejected": "Afgewezen",
-          "hired": "Aangenomen",
+          "hired": "Aangenomen (in dienst)",
+          "hired_left": "Aangenomen (vertrokken)",
+          "stale": "Verlopen, geen opvolging",
           "on_hold": "In de wacht"
         },
         "verdicts": {

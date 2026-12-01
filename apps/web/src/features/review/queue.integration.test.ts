@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 
-import { applications, candidateFiles, candidates, db, scorecards } from "@harly/db";
+import { applications, candidateFiles, candidates, db, interviews, scorecards } from "@harly/db";
 
 import {
   createAuthorizationFixture,
@@ -24,6 +24,7 @@ vi.mock("@/features/workspaces/context", () => ({
   getWorkspaceContextOrNull: vi.fn(async () => null),
 }));
 
+import { recordCandidateStatusEvent } from "@/features/candidate-status/service";
 import { resolveSearchActor } from "@/features/search/workspace-search";
 
 import { getNeedsScheduling, getReviewQueue } from "./queue";
@@ -91,7 +92,7 @@ describe.skipIf(!runPipelineIntegration)("review queue (database)", () => {
 
   it("returns nothing without candidates:view", async () => {
     const none = await actor("none");
-    expect(await getReviewQueue(none)).toEqual({ total: 0, waitingOverWeek: 0, staleTotal: 0, items: [] });
+    expect(await getReviewQueue(none)).toEqual({ total: 0, waitingOverWeek: 0, staleTotal: 0, statusTotal: 0, items: [] });
     expect(await getNeedsScheduling(none)).toEqual({ total: 0, items: [] });
   });
 
@@ -175,5 +176,98 @@ describe.skipIf(!runPipelineIntegration)("review queue (database)", () => {
     });
     const queue = await getReviewQueue(await actor("full"));
     expect(queue.items.map((item) => item.applicationId)).toContain(staleApplication);
+  });
+
+  describe("review status", () => {
+    let screeningCandidate: string;
+    let screeningApplication: string;
+    let interviewCandidateWithInterview: string;
+    let interviewApplication: string;
+    const setStatus = (candidateId: string, status: Parameters<typeof recordCandidateStatusEvent>[0]["status"], kind: "human" | "system" = "human") =>
+      recordCandidateStatusEvent({
+        workspaceId: fx.workspaceId,
+        candidateId,
+        status,
+        actor: { kind, name: "Queue Test" },
+        recordedBy: "test",
+      });
+
+    beforeAll(async () => {
+      const [a] = await db
+        .insert(candidates)
+        .values({ workspaceId: fx.workspaceId, firstName: "Queue", lastName: "Status", email: "queue-status@example.test" })
+        .returning({ id: candidates.id });
+      screeningCandidate = a!.id;
+      const [appA] = await db
+        .insert(applications)
+        .values({ workspaceId: fx.workspaceId, candidateId: screeningCandidate, jobId: fx.jobA, currentStageId: fx.stagesA.screening!.id })
+        .returning({ id: applications.id });
+      screeningApplication = appA!.id;
+      const [b] = await db
+        .insert(candidates)
+        .values({ workspaceId: fx.workspaceId, firstName: "Queue", lastName: "Feedback", email: "queue-feedback@example.test" })
+        .returning({ id: candidates.id });
+      interviewCandidateWithInterview = b!.id;
+      const [appB] = await db
+        .insert(applications)
+        .values({ workspaceId: fx.workspaceId, candidateId: interviewCandidateWithInterview, jobId: fx.jobA, currentStageId: fx.stagesA.interview!.id })
+        .returning({ id: applications.id });
+      interviewApplication = appB!.id;
+      await db.insert(interviews).values({
+        workspaceId: fx.workspaceId,
+        applicationId: interviewApplication,
+        jobId: fx.jobA,
+        candidateId: interviewCandidateWithInterview,
+        scheduledAt: new Date(Date.now() + 86_400_000),
+      });
+    });
+
+    it("drops a resume review when the candidate is set to stale and returns it when a human sets received", async () => {
+      const before = await getReviewQueue(await actor("full"));
+      expect(before.items.map((item) => item.applicationId)).toContain(screeningApplication);
+
+      await setStatus(screeningCandidate, "stale");
+      const hidden = await getReviewQueue(await actor("full"), { includeStale: true });
+      expect(hidden.items.map((item) => item.applicationId)).not.toContain(screeningApplication);
+      expect(hidden.total).toBe(before.total - 1);
+      expect(hidden.statusTotal).toBe(before.statusTotal + 1);
+      // counted apart from the 90-day rule
+      expect(hidden.staleTotal).toBe(before.staleTotal);
+
+      await setStatus(screeningCandidate, "received");
+      const back = await getReviewQueue(await actor("full"));
+      expect(back.items.map((item) => item.applicationId)).toContain(screeningApplication);
+      expect(back.total).toBe(before.total);
+      expect(back.statusTotal).toBe(before.statusTotal);
+    });
+
+    it("hides resume reviews once reviewed, closed or on hold, and keeps interview feedback owed while interviewed", async () => {
+      const queue = async () => (await getReviewQueue(await actor("full"))).items.map((item) => item.applicationId);
+      for (const status of ["george_reviewed", "interviewer_reviewed", "scheduling", "interviewed", "rejected", "hired", "hired_left", "on_hold"] as const) {
+        await setStatus(screeningCandidate, status);
+        expect(await queue(), `screening ${status}`).not.toContain(screeningApplication);
+      }
+      await setStatus(screeningCandidate, "ai_reviewed");
+      expect(await queue()).toContain(screeningApplication);
+
+      expect(await queue()).toContain(interviewApplication);
+      for (const status of ["george_reviewed", "scheduling", "interviewed"] as const) {
+        await setStatus(interviewCandidateWithInterview, status);
+        expect(await queue(), `interview ${status}`).toContain(interviewApplication);
+      }
+      for (const status of ["rejected", "hired_left", "stale"] as const) {
+        await setStatus(interviewCandidateWithInterview, status);
+        expect(await queue(), `interview ${status}`).not.toContain(interviewApplication);
+      }
+      await setStatus(interviewCandidateWithInterview, "received");
+      expect(await queue()).toContain(interviewApplication);
+    });
+
+    it("keeps the application, its stage and its history untouched", async () => {
+      await setStatus(screeningCandidate, "rejected");
+      const [app] = await db.select({ stage: applications.currentStageId, status: applications.status }).from(applications).where(eq(applications.id, screeningApplication));
+      expect(app).toEqual({ stage: fx.stagesA.screening!.id, status: "active" });
+      await setStatus(screeningCandidate, "received");
+    });
   });
 });

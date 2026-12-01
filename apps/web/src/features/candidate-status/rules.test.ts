@@ -25,49 +25,57 @@ function decide(
   });
 }
 
-/** Which requested statuses move the candidate, per current status (SPEC section 3). */
+/** Which requested statuses move the candidate, per current status (SPEC section 3 and addendum 2). */
+const NONE: ReviewStatus[] = [];
 const AI_MOVES: Record<ReviewStatus, ReviewStatus[]> = {
-  received: ["ai_reviewed", "pushed"],
-  ai_reviewed: ["pushed"],
-  pushed: [],
-  george_reviewed: [],
-  interviewer_reviewed: [],
-  scheduling: [],
-  interviewed: [],
-  rejected: [],
-  hired: [],
-  on_hold: [],
+  received: ["ai_reviewed", "pushed", "stale"],
+  ai_reviewed: ["pushed", "stale"],
+  pushed: ["stale"],
+  george_reviewed: NONE,
+  interviewer_reviewed: NONE,
+  scheduling: NONE,
+  interviewed: NONE,
+  rejected: NONE,
+  hired: NONE,
+  hired_left: NONE,
+  // a re-screen does not bring an expired person back; a push does
+  stale: ["pushed"],
+  on_hold: NONE,
 };
 const SYSTEM_MOVES: Record<ReviewStatus, ReviewStatus[]> = {
-  received: ["ai_reviewed", "pushed", "scheduling", "interviewed"],
-  ai_reviewed: ["pushed", "scheduling", "interviewed"],
-  pushed: ["scheduling", "interviewed"],
+  received: ["ai_reviewed", "pushed", "scheduling", "interviewed", "stale"],
+  ai_reviewed: ["pushed", "scheduling", "interviewed", "stale"],
+  pushed: ["scheduling", "interviewed", "stale"],
   george_reviewed: ["scheduling", "interviewed"],
   interviewer_reviewed: ["scheduling", "interviewed"],
   scheduling: ["interviewed"],
-  interviewed: [],
-  rejected: [],
-  hired: [],
-  on_hold: [],
+  interviewed: NONE,
+  rejected: NONE,
+  hired: NONE,
+  hired_left: NONE,
+  stale: ["pushed", "scheduling", "interviewed"],
+  on_hold: NONE,
 };
 const HUMAN_MOVES: Record<ReviewStatus, ReviewStatus[]> = {
-  received: ["ai_reviewed", "pushed", "george_reviewed", "interviewer_reviewed", "scheduling", "interviewed", "rejected", "hired", "on_hold"],
-  ai_reviewed: ["pushed", "george_reviewed", "interviewer_reviewed", "scheduling", "interviewed", "rejected", "hired", "on_hold"],
-  pushed: ["george_reviewed", "interviewer_reviewed", "scheduling", "interviewed", "rejected", "hired", "on_hold"],
-  george_reviewed: ["interviewer_reviewed", "scheduling", "interviewed", "rejected", "hired", "on_hold"],
-  interviewer_reviewed: ["scheduling", "interviewed", "rejected", "hired", "on_hold"],
-  scheduling: ["interviewed", "rejected", "hired", "on_hold"],
-  interviewed: ["rejected", "hired", "on_hold"],
-  // Re-opening: any non-terminal status, plus hired and a hold.
-  rejected: ["received", "ai_reviewed", "pushed", "george_reviewed", "interviewer_reviewed", "scheduling", "interviewed", "hired", "on_hold"],
-  // Only a final decision or a hold moves a hired person without force.
-  hired: ["rejected", "on_hold"],
+  received: ["ai_reviewed", "pushed", "george_reviewed", "interviewer_reviewed", "scheduling", "interviewed", "rejected", "hired", "hired_left", "stale", "on_hold"],
+  ai_reviewed: ["pushed", "george_reviewed", "interviewer_reviewed", "scheduling", "interviewed", "rejected", "hired", "hired_left", "stale", "on_hold"],
+  pushed: ["george_reviewed", "interviewer_reviewed", "scheduling", "interviewed", "rejected", "hired", "hired_left", "stale", "on_hold"],
+  george_reviewed: ["interviewer_reviewed", "scheduling", "interviewed", "rejected", "hired", "hired_left", "stale", "on_hold"],
+  interviewer_reviewed: ["scheduling", "interviewed", "rejected", "hired", "hired_left", "stale", "on_hold"],
+  scheduling: ["interviewed", "rejected", "hired", "hired_left", "stale", "on_hold"],
+  interviewed: ["rejected", "hired", "hired_left", "stale", "on_hold"],
+  // Re-opening: any other status.
+  rejected: S.filter((status) => status !== "rejected"),
+  // Only a final decision, stale or a hold moves a closed person without force.
+  hired: ["rejected", "hired_left", "stale", "on_hold"],
+  hired_left: ["rejected", "hired", "stale", "on_hold"],
+  stale: S.filter((status) => status !== "stale"),
   on_hold: [...S],
 };
 
 const ALLOWED: Record<ActorKind, readonly ReviewStatus[]> = {
-  ai: ["received", "ai_reviewed", "pushed"],
-  system: ["received", "ai_reviewed", "pushed", "scheduling", "interviewed"],
+  ai: ["received", "ai_reviewed", "pushed", "stale"],
+  system: ["received", "ai_reviewed", "pushed", "scheduling", "interviewed", "stale"],
   human: S,
 };
 const MOVES: Record<ActorKind, Record<ReviewStatus, ReviewStatus[]>> = {
@@ -109,6 +117,87 @@ describe("decideTransition: every actor kind x current status x requested status
         expect(open.ok && open.reason).toBe("protected");
       }
     }
+  });
+});
+
+describe("decideTransition: stale", () => {
+  it("is recorded without moving for ai and system unless the person was untouched", () => {
+    for (const actor of ["ai", "system"] as const) {
+      for (const current of ["george_reviewed", "interviewer_reviewed", "rejected", "hired", "hired_left"] as const) {
+        expect(decide(actor, current, "stale"), `${actor} ${current}`).toMatchObject({ changed: false, reason: "protected" });
+      }
+      expect(decide(actor, "stale", "stale")).toMatchObject({ changed: false, reason: "same_status" });
+      expect(decide(actor, "on_hold", "stale", { holdUntil: FUTURE })).toMatchObject({ changed: false, reason: "protected" });
+      expect(decide(actor, "on_hold", "stale", { holdUntil: PAST })).toMatchObject({ changed: true, nextStatus: "stale" });
+    }
+    expect(decide("system", "scheduling", "stale")).toMatchObject({ changed: false, reason: "protected" });
+    expect(decide("system", "interviewed", "stale")).toMatchObject({ changed: false, reason: "protected" });
+  });
+
+  it("does not come back through an ai re-screen, but does through a push, or any human move", () => {
+    expect(decide("ai", "stale", "received")).toMatchObject({ changed: false, reason: "protected" });
+    expect(decide("ai", "stale", "ai_reviewed")).toMatchObject({ changed: false, reason: "protected" });
+    expect(decide("ai", "stale", "pushed")).toMatchObject({ changed: true, nextStatus: "pushed" });
+    expect(decide("system", "stale", "interviewed")).toMatchObject({ changed: true });
+    expect(decide("human", "stale", "received")).toMatchObject({ changed: true, reason: "reopened" });
+    expect(decide("human", "stale", "pushed")).toMatchObject({ changed: true, reason: "reopened" });
+  });
+
+  it("is always a move for a human, like rejected", () => {
+    for (const current of S) {
+      if (current === "stale") continue;
+      expect(decide("human", current, "stale"), current).toMatchObject({ changed: true, nextStatus: "stale" });
+    }
+  });
+});
+
+describe("decideTransition: the system force door", () => {
+  const door = { force: true, allowSystemForce: true, reason: "Rejection letter sent on 2026-03-01" };
+  const TARGETS = ["rejected", "hired", "hired_left"] as const;
+  const MOVABLE: ReviewStatus[] = ["received", "ai_reviewed", "pushed", "stale", "scheduling", "interviewed"];
+
+  it("lets system close a person nobody has decided on, for rejected, hired and hired_left only", () => {
+    for (const current of MOVABLE) {
+      for (const requested of TARGETS) {
+        expect(decide("system", current, requested, door), `${current} -> ${requested}`).toMatchObject({
+          ok: true,
+          changed: true,
+          reason: "forced",
+          nextStatus: requested,
+        });
+      }
+    }
+  });
+
+  it("only records the event once a human decided, the person is closed, or a hold is running", () => {
+    for (const current of ["george_reviewed", "interviewer_reviewed", "rejected", "hired", "hired_left", "on_hold"] as const) {
+      for (const requested of TARGETS) {
+        expect(decide("system", current, requested, { ...door, holdUntil: FUTURE }), `${current} -> ${requested}`).toMatchObject({
+          ok: true,
+          changed: false,
+          reason: "protected",
+        });
+      }
+    }
+    expect(decide("system", "on_hold", "hired", { ...door, holdUntil: PAST })).toMatchObject({ changed: true, reason: "forced" });
+  });
+
+  it("needs force, the door and a reason", () => {
+    expect(decide("system", "received", "hired", { allowSystemForce: true, reason: "Employee record" })).toEqual({ ok: false, error: "actor_not_allowed" });
+    expect(decide("system", "received", "hired", { force: true, reason: "Employee record" })).toEqual({ ok: false, error: "actor_not_allowed" });
+    expect(decide("system", "received", "hired", { ...door, reason: undefined })).toEqual({ ok: false, error: "reason_required" });
+    expect(decide("system", "received", "hired", { ...door, reason: "   " })).toEqual({ ok: false, error: "reason_required" });
+  });
+
+  it("never opens for ai, and never widens what system may ask for beyond the three closes", () => {
+    for (const requested of TARGETS) {
+      expect(decide("ai", "received", requested, door)).toEqual({ ok: false, error: "actor_not_allowed" });
+    }
+    for (const requested of ["george_reviewed", "interviewer_reviewed", "on_hold"] as const) {
+      expect(decide("system", "received", requested, door)).toEqual({ ok: false, error: "actor_not_allowed" });
+    }
+    // ordinary system requests are unchanged by the flag
+    expect(decide("system", "received", "pushed", door)).toMatchObject({ changed: true, reason: "moved" });
   });
 });
 

@@ -96,6 +96,12 @@ describe("Review status card", () => {
     expect(render({ status: "on_hold", holdUntil: "2026-11-01T00:00:00.000Z", holdExpired: true })).toContain("Hold ended");
   });
 
+  it("labels the expired and left statuses", () => {
+    expect(render({ status: "stale" })).toContain("Expired, no follow-up");
+    expect(render({ status: "hired_left" })).toContain("Hired (has left)");
+    expect(render({ status: "hired" })).toContain("Hired (employed)");
+  });
+
   it("shows an empty history for a person nobody has looked at", () => {
     const html = render({ status: "received", changedAt: null, events: [] });
     expect(html).toContain("New");

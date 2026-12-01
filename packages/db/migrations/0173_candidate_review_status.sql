@@ -27,4 +27,4 @@ ALTER TABLE "candidate_status_events" ADD CONSTRAINT "candidate_status_events_ca
 CREATE INDEX "candidate_status_events_candidate_idx" ON "candidate_status_events" USING btree ("workspace_id","candidate_id","occurred_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE UNIQUE INDEX "candidate_status_events_event_key_idx" ON "candidate_status_events" USING btree ("workspace_id","event_key") WHERE "candidate_status_events"."event_key" is not null;--> statement-breakpoint
 CREATE INDEX "candidates_workspace_review_status_idx" ON "candidates" USING btree ("workspace_id","review_status");--> statement-breakpoint
-ALTER TABLE "candidates" ADD CONSTRAINT "candidates_review_status_check" CHECK ("candidates"."review_status" in ('received', 'ai_reviewed', 'pushed', 'george_reviewed', 'interviewer_reviewed', 'scheduling', 'interviewed', 'rejected', 'hired', 'on_hold'));
+ALTER TABLE "candidates" ADD CONSTRAINT "candidates_review_status_check" CHECK ("candidates"."review_status" in ('received', 'ai_reviewed', 'pushed', 'george_reviewed', 'interviewer_reviewed', 'scheduling', 'interviewed', 'rejected', 'hired', 'hired_left', 'stale', 'on_hold'));

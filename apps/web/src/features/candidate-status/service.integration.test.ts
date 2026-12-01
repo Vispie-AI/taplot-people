@@ -282,6 +282,76 @@ describe.skipIf(!run)("candidate review status (database)", () => {
     expect(audit.logAuditEvent).toHaveBeenCalledTimes(1);
   });
 
+  describe("stale, hired_left and the system force door", () => {
+    it("expires an untouched person, keeps a re-screen from reviving them, and lets a push or a human bring them back", async () => {
+      const id = await candidate({ firstName: "Old", lastName: "Resume" });
+      expect(await record(id, "stale", system, { action: "expired" })).toMatchObject({ status: "stale", previousStatus: "received", changed: true });
+      expect(await record(id, "ai_reviewed", ai)).toMatchObject({ status: "stale", changed: false });
+      const check = (await checkCandidatesBeforePush(viewer, [{ candidateId: id }])).results[0]!;
+      expect(check).toMatchObject({ decision: "allow", reason: "stale", status: "stale" });
+      expect(check.last).toMatchObject({ actorKind: "ai", status: "ai_reviewed" });
+      expect(await record(id, "pushed", ai)).toMatchObject({ status: "pushed", previousStatus: "stale", changed: true });
+      // a reviewed person is never expired by an agent; a human may mark anyone stale
+      await record(id, "george_reviewed", human);
+      expect(await record(id, "stale", system)).toMatchObject({ status: "george_reviewed", changed: false });
+      expect(await record(id, "stale", human)).toMatchObject({ status: "stale", changed: true });
+      expect(await record(id, "received", human)).toMatchObject({ status: "received", changed: true });
+      const list = await listCandidatesByStatus(viewer, { statuses: ["stale", "hired_left"] });
+      expect(Object.keys(list.byStatus)).toEqual(expect.arrayContaining(["hired_left", "stale"]));
+    });
+
+    it("closes a person as system only through the force door: reason required, nobody human decided yet", async () => {
+      const id = await candidate({ firstName: "Left", lastName: "Company" });
+      const door = { force: true, allowSystemForce: true };
+      await expect(record(id, "hired_left", system)).rejects.toMatchObject({ code: "actor_not_allowed" });
+      await expect(record(id, "hired_left", system, { force: true })).rejects.toMatchObject({ code: "actor_not_allowed" });
+      await expect(record(id, "hired_left", system, door)).rejects.toMatchObject({ code: "reason_required" });
+      await expect(record(id, "hired_left", ai, { ...door, reason: "Employee directory" })).rejects.toMatchObject({ code: "actor_not_allowed" });
+      const closed = await record(id, "hired_left", system, { ...door, reason: "Employee directory: left 2026-02", evidenceUrl: "https://directory.example.test/e/1" });
+      expect(closed).toMatchObject({ status: "hired_left", previousStatus: "received", changed: true, forced: true, replayed: false });
+      expect(closed.event).toMatchObject({ actorKind: "system", toStatus: "hired_left", changed: true });
+      // closed people are protected from another forced close
+      expect(await record(id, "rejected", system, { ...door, reason: "Letter" })).toMatchObject({ status: "hired_left", changed: false, forced: false });
+      // hired <-> hired_left are ordinary human moves
+      expect(await record(id, "hired", human)).toMatchObject({ status: "hired", changed: true, forced: false });
+      expect(await record(id, "hired_left", human)).toMatchObject({ status: "hired_left", changed: true });
+      // a blocked person who has left may be resubmitted with new information; one still employed may not
+      const newInfo = { kind: "new_resume" as const, note: "Back on the market" };
+      expect((await checkCandidatesBeforePush(viewer, [{ candidateId: id, newInfo }])).results[0]).toMatchObject({ decision: "resubmit", reason: "new_info" });
+      await record(id, "hired", human);
+      expect((await checkCandidatesBeforePush(viewer, [{ candidateId: id, newInfo }])).results[0]).toMatchObject({ decision: "block", reason: "closed" });
+    });
+
+    it("leaves a person a human already decided on, and records the forced attempt", async () => {
+      const id = await candidate({ firstName: "Seen", lastName: "Already" });
+      await record(id, "george_reviewed", human);
+      const attempt = await record(id, "rejected", system, { force: true, allowSystemForce: true, reason: "Rejection letter" });
+      expect(attempt).toMatchObject({ status: "george_reviewed", changed: false, forced: false });
+      expect((await getCandidateStatus(viewer, id))!.events).toHaveLength(2);
+      const replayKey = { force: true, allowSystemForce: true, reason: "Letter", eventKey: `force-${tag}` };
+      const fresh = await candidate({ firstName: "Letter", lastName: "Sent" });
+      const first = await record(fresh, "rejected", system, replayKey);
+      const again = await record(fresh, "rejected", system, replayKey);
+      expect(first).toMatchObject({ changed: true, forced: true });
+      expect(again).toMatchObject({ replayed: true, forced: true });
+    });
+
+    it("batch passes the door only when asked", async () => {
+      const id = await candidate({ firstName: "Batch", lastName: "Close" });
+      const items = [{ candidateId: id, status: "hired" as const, actor: system, force: true, reason: "Employee record" }];
+      const closed = await setCandidateStatusBatch({ workspaceId, recordedBy: "test-key", audit: {}, items, allowSystemForce: true });
+      expect(closed.results[0]).toMatchObject({ changed: true, forced: true, status: "hired" });
+      const other = await candidate({ firstName: "Batch", lastName: "Refused" });
+      const refused = await setCandidateStatusBatch({ workspaceId, recordedBy: "test-key", audit: {}, items: [{ ...items[0]!, candidateId: other }] });
+      expect(refused.unresolved).toEqual([{ index: 0, reason: "actor_not_allowed" }]);
+      const noReason = await setCandidateStatusBatch({
+        workspaceId, recordedBy: "test-key", audit: {}, allowSystemForce: true,
+        items: [{ candidateId: other, status: "hired" as const, actor: system, force: true }],
+      });
+      expect(noReason.unresolved).toEqual([{ index: 0, reason: "reason_required" }]);
+    });
+  });
+
   describe("duplicate check", () => {
     const check = (items: Parameters<typeof checkCandidatesBeforePush>[1]) => checkCandidatesBeforePush(viewer, items);
 
@@ -382,7 +452,7 @@ describe.skipIf(!run)("candidate review status (database)", () => {
     it("filters by status and dates, counts per status, and stays in the workspace", async () => {
       const all = await listCandidatesByStatus(viewer, { limit: 200 });
       expect(all.byStatus.scheduling).toBe(1);
-      expect(all.byStatus.george_reviewed).toBe(1);
+      expect(all.byStatus.george_reviewed).toBeGreaterThanOrEqual(1);
       expect(all.total).toBe(Object.values(all.byStatus).reduce((a, b) => a + b, 0));
       // deleted and anonymized candidates are not listed
       expect(all.candidates.find((c) => [ids.deleted, ids.anon, ids.other].includes(c.candidateId))).toBeUndefined();

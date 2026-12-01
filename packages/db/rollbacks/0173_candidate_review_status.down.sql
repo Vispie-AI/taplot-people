@@ -12,6 +12,6 @@ DROP INDEX IF EXISTS "candidates_workspace_review_status_idx";
 ALTER TABLE "candidates" DROP COLUMN IF EXISTS "review_status";
 ALTER TABLE "candidates" DROP COLUMN IF EXISTS "review_status_changed_at";
 ALTER TABLE "candidates" DROP COLUMN IF EXISTS "review_hold_until";
--- 1796120861768 = "when" of 0173_candidate_review_status in migrations/meta/_journal.json
-DELETE FROM "drizzle"."__drizzle_migrations" WHERE "created_at" = 1796120861768;
+-- 1796123690864 = "when" of 0173_candidate_review_status in migrations/meta/_journal.json
+DELETE FROM "drizzle"."__drizzle_migrations" WHERE "created_at" = 1796123690864;
 COMMIT;

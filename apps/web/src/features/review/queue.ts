@@ -28,6 +28,7 @@ import {
 import {
   indexMyScorecards,
   isPendingMyReview,
+  isReviewStatusSettled,
   isStaleResumeReview,
   needsScheduling,
   REVIEW_STAGE_KINDS,
@@ -39,14 +40,18 @@ import {
  * Home counts, the greeting and the queue page must all read from here.
  *
  *   getReviewQueue(actor, { limit?, includeStale? })
- *     -> { total, waitingOverWeek, staleTotal, items }
+ *     -> { total, waitingOverWeek, staleTotal, statusTotal, items }
  *   getNeedsScheduling(actor, { limit? }) -> { total, items }
  *
  * `total` (and `waitingOverWeek`) always cover the whole default queue, which
  * leaves out resume reviews with no activity for over 90 days (`./rules`
  * `isStaleResumeReview`); `staleTotal` counts those left out. `includeStale`
  * lists them in `items` too (flagged `stale`) without changing `total`;
- * `limit` only trims `items`. Items are ordered longest-waiting first, with the
+ * `limit` only trims `items`. Applications whose candidate's review status is
+ * settled (`isReviewStatusSettled`: rejected, hired, expired, a running hold,
+ * and for resume reviews also already reviewed or in the interview process)
+ * are left out of everything, including `includeStale`, and counted in
+ * `statusTotal`; it never overlaps `staleTotal`. Nothing is moved or deleted. Items are ordered longest-waiting first, with the
  * application id as a stable tie-break, so a caller walking the queue
  * (previous / next) gets a deterministic order. The predicate lives in
  * `./rules` (documented there) and is scoped to the actor's job scope and
@@ -102,6 +107,8 @@ const loadReviewStageRows = cache(async (actor: WorkspaceSearchActor) => {
         stageName: jobStages.name,
         stageKind: effectiveStageKindSql(jobStages),
         appliedAt: applications.appliedAt,
+        reviewStatus: candidates.reviewStatus,
+        reviewHoldUntil: candidates.reviewHoldUntil,
         enteredAt: sql<string | null>`(select max(${applicationStageHistory.createdAt}) from ${applicationStageHistory} where ${applicationStageHistory.applicationId} = ${applications.id} and ${applicationStageHistory.workspaceId} = ${actor.workspaceId})`,
         // Latest sign of life: stage entry, application date, a new resume file,
         // or a reply from the candidate. `greatest` skips the nulls.
@@ -184,13 +191,47 @@ const oldestFirst = (
 export async function getReviewQueue(
   actor: WorkspaceSearchActor,
   { limit, includeStale = false }: ReviewOptions = {},
-): Promise<{ total: number; waitingOverWeek: number; staleTotal: number; items: ReviewQueueItem[] }> {
+): Promise<{
+  total: number;
+  waitingOverWeek: number;
+  staleTotal: number;
+  /** Pending reviews left out because the candidate's review status is settled. */
+  statusTotal: number;
+  items: ReviewQueueItem[];
+}> {
   if (!actorHasPermission(actor, "candidates:view")) {
-    return { total: 0, waitingOverWeek: 0, staleTotal: 0, items: [] };
+    return { total: 0, waitingOverWeek: 0, staleTotal: 0, statusTotal: 0, items: [] };
   }
   const { rows, mine, gravatarEnabled } = await loadReviewStageRows(actor);
 
-  const pendingAll = rows
+  const now = new Date();
+  const owed = rows.filter((r) =>
+    isPendingMyReview(
+      {
+        applicationId: r.applicationId,
+        stageId: r.stageId,
+        stageName: r.stageName,
+        kind: r.kind,
+        hasInterview: r.hasInterview,
+      },
+      mine,
+    ),
+  );
+  const settled = (r: (typeof rows)[number]) =>
+    isReviewStatusSettled(
+      {
+        applicationId: r.applicationId,
+        stageId: r.stageId,
+        stageName: r.stageName,
+        kind: r.kind,
+        hasInterview: r.hasInterview,
+        reviewStatus: r.reviewStatus,
+        reviewHoldUntil: r.reviewHoldUntil,
+      },
+      now,
+    );
+  const pendingAll = owed
+    .filter((r) => !settled(r))
     .map((r) => ({
       ...r,
       stale: isStaleResumeReview({
@@ -202,18 +243,6 @@ export async function getReviewQueue(
         lastActivityAgeDays: r.lastActivityAgeDays,
       }),
     }))
-    .filter((r) =>
-      isPendingMyReview(
-        {
-          applicationId: r.applicationId,
-          stageId: r.stageId,
-          stageName: r.stageName,
-          kind: r.kind,
-          hasInterview: r.hasInterview,
-        },
-        mine,
-      ),
-    )
     .sort(oldestFirst);
   const pending = pendingAll.filter((r) => !r.stale);
   const listed = includeStale ? pendingAll : pending;
@@ -236,6 +265,7 @@ export async function getReviewQueue(
     total: pending.length,
     waitingOverWeek: pending.filter((r) => r.ageDays > WAITING_OVER_WEEK_DAYS).length,
     staleTotal: pendingAll.length - pending.length,
+    statusTotal: owed.length - owed.filter((r) => !settled(r)).length,
     items,
   };
 }

@@ -1,5 +1,5 @@
 {
-  "id": "d77c0a7c-ee57-4c08-bc00-e0e266f530dd",
+  "id": "6bfee5a2-a05e-4c19-ae84-311a9a48a502",
   "prevId": "15b2bac5-3a14-4bc0-9db0-33e7ac0dc394",
   "version": "7",
   "dialect": "postgresql",
@@ -7664,7 +7664,7 @@
       "checkConstraints": {
         "candidates_review_status_check": {
           "name": "candidates_review_status_check",
-          "value": "\"candidates\".\"review_status\" in ('received', 'ai_reviewed', 'pushed', 'george_reviewed', 'interviewer_reviewed', 'scheduling', 'interviewed', 'rejected', 'hired', 'on_hold')"
+          "value": "\"candidates\".\"review_status\" in ('received', 'ai_reviewed', 'pushed', 'george_reviewed', 'interviewer_reviewed', 'scheduling', 'interviewed', 'rejected', 'hired', 'hired_left', 'stale', 'on_hold')"
         },
         "candidates_preferred_email_locale_check": {
           "name": "candidates_preferred_email_locale_check",

@@ -22,11 +22,13 @@ export const STATUS_LABELS: Record<ReviewStatus, string> = {
   scheduling: "约面中",
   interviewed: "已面",
   rejected: "拒",
-  hired: "录用",
+  hired: "已录用·在职",
+  hired_left: "已录用·已离职",
+  stale: "已过期·未跟进",
   on_hold: "搁置",
 };
 
-/** Position in the review flow. `rejected`, `hired` and `on_hold` are outside it (see rules.ts). */
+/** Position in the review flow. `rejected`, `hired`, `hired_left`, `stale` and `on_hold` are outside it (see rules.ts). */
 export const STATUS_RANK: Record<ReviewStatus, number> = {
   received: 0,
   ai_reviewed: 1,
@@ -37,6 +39,8 @@ export const STATUS_RANK: Record<ReviewStatus, number> = {
   interviewed: 6,
   rejected: 7,
   hired: 8,
+  hired_left: 8,
+  stale: 7,
   on_hold: 9,
 };
 

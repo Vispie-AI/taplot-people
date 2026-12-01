@@ -281,20 +281,34 @@ so every agent and teammate can check it before pushing the person to a human
 reviewer. Pipeline stages and applications are never touched. The keys, in
 order: `received` (new), `ai_reviewed`, `pushed`, `george_reviewed`,
 `interviewer_reviewed`, `scheduling`, `interviewed`, then `rejected`, `hired`
-and the side state `on_hold` (with a `holdUntil` date, default 30 days). The
+(employed), `hired_left` (hired and has left), `stale` (expired, no follow-up:
+old and nobody followed up, not a judgment) and the side state `on_hold` (with
+a `holdUntil` date, default 30 days). The
 API also returns the team's label as `statusLabel`. Every action is kept as an
 event with who, when, why and an evidence link, so the candidate page can show
 who has looked at the person.
 
 An action names an actor of kind `human`, `ai` or `system`. `ai` may ask only
-for `received`, `ai_reviewed` and `pushed`; `system` also for `scheduling` and
-`interviewed`; anything else is refused with 422. `ai` and `system` never move a
-status backwards and never touch `rejected`, `hired` or an unexpired `on_hold`
-(the event is still recorded, with `changed: false`). A `human` moves the status
-forward or to `rejected`, `hired` or `on_hold`, may re-open a rejected or
-on-hold person, and may send `force: true`; a lower-rank human review of someone
-further along is recorded with `changed: false`. Replaying an `eventKey` returns
-the stored event and changes nothing.
+for `received`, `ai_reviewed`, `pushed` and `stale`; `system` also for
+`scheduling` and `interviewed`; anything else is refused with 422. `ai` and
+`system` never move a status backwards and never touch `rejected`, `hired`,
+`hired_left` or an unexpired `on_hold` (the event is still recorded, with
+`changed: false`). `stale` moves an `ai` or `system` request only from
+`received`, `ai_reviewed`, `pushed` or an expired hold; a re-screen
+(`received`, `ai_reviewed`) does not bring a stale person back, while a push
+does. A `human` moves the status forward or to `rejected`, `hired`,
+`hired_left`, `stale` or `on_hold`, may re-open a rejected, stale or on-hold
+person, and may send `force: true`; a lower-rank human review of someone
+further along is recorded with `changed: false`. Replaying an `eventKey`
+returns the stored event and changes nothing.
+
+For a history clean-up, the REST endpoints (not the MCP tools or the dashboard)
+let a `system` actor close a person with `force: true` for `rejected`, `hired`
+or `hired_left`. A `reason` is then required (422 `reason_required`), the
+person moves only while no human has decided (`received`, `ai_reviewed`,
+`pushed`, `stale`, `scheduling`, `interviewed`, or an expired hold), otherwise
+the event is recorded with `changed: false`, and the response says
+`forced: true` when it moved. `ai` never has this door.
 
 - `GET /api/v1/candidates/{id}/status` (`candidates:read`): the status, when it
   changed, `holdExpired`, the last human event, who has looked
@@ -311,7 +325,9 @@ the stored event and changes nothing.
   duplicate check for up to 200 people, each named by `candidateId`,
   `sourceRecordId`, `sha256`, `email`, `phone` or `name`. Each result is `allow`,
   `block`, `resubmit` or `unknown` with a reason and the last human event to
-  print on the card. Pass `newInfo` with a note to re-submit a person who was
+  print on the card. A `stale` person is `allow` with reason `stale`; a
+  `hired_left` person is blocked as `closed` like a rejected one and may be
+  resubmitted with new information, while a `hired` one never is. Pass `newInfo` with a note to re-submit a person who was
   already pushed or reviewed (not one in the interview process or hired), and
   `confirmedDistinctFrom` to clear a same-name suspicion. A name alone only
   raises a suspicion; it matches exact names, in either order, and the leading

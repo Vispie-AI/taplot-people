@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   indexMyScorecards,
   isPendingMyReview,
+  isReviewStatusSettled,
   isStaleResumeReview,
   needsScheduling,
   STALE_RESUME_REVIEW_DAYS,
@@ -115,5 +116,46 @@ describe("reviewApplicationHref", () => {
     expect(reviewApplicationHref("cand", "app")).toBe(
       "/dashboard/candidates/cand?queue=review&application=app",
     );
+  });
+});
+
+describe("isReviewStatusSettled", () => {
+  const NOW = new Date("2026-12-01T00:00:00Z");
+  const ALL = [
+    "received", "ai_reviewed", "pushed", "george_reviewed", "interviewer_reviewed", "scheduling",
+    "interviewed", "rejected", "hired", "hired_left", "stale", "on_hold",
+  ];
+  const ANY_KIND = ["rejected", "hired", "hired_left", "stale"];
+  const SCREENING_ONLY = ["george_reviewed", "interviewer_reviewed", "scheduling", "interviewed"];
+
+  it("settles resume reviews for closed, expired and already-reviewed statuses, and keeps the rest", () => {
+    for (const status of ALL) {
+      const settled = isReviewStatusSettled(row({ reviewStatus: status, reviewHoldUntil: new Date("2026-12-20T00:00:00Z") }), NOW);
+      expect(settled, status).toBe(ANY_KIND.includes(status) || SCREENING_ONLY.includes(status) || status === "on_hold");
+    }
+  });
+
+  it("keeps interview feedback owed for people being scheduled or interviewed, and settles it for closed and expired", () => {
+    for (const status of ALL) {
+      const settled = isReviewStatusSettled(
+        row({ kind: "interview", hasInterview: true, reviewStatus: status, reviewHoldUntil: new Date("2026-12-20T00:00:00Z") }),
+        NOW,
+      );
+      expect(settled, status).toBe(ANY_KIND.includes(status) || status === "on_hold");
+    }
+    expect(isReviewStatusSettled(row({ kind: "interview", reviewStatus: "interviewed" }), NOW)).toBe(false);
+    expect(isReviewStatusSettled(row({ kind: "interview", reviewStatus: "scheduling" }), NOW)).toBe(false);
+  });
+
+  it("settles a hold only while it runs", () => {
+    expect(isReviewStatusSettled(row({ reviewStatus: "on_hold", reviewHoldUntil: new Date("2026-12-20T00:00:00Z") }), NOW)).toBe(true);
+    expect(isReviewStatusSettled(row({ reviewStatus: "on_hold", reviewHoldUntil: new Date("2026-11-20T00:00:00Z") }), NOW)).toBe(false);
+    expect(isReviewStatusSettled(row({ reviewStatus: "on_hold", reviewHoldUntil: null }), NOW)).toBe(true);
+    expect(isReviewStatusSettled(row({ kind: "interview", reviewStatus: "on_hold", reviewHoldUntil: new Date("2026-11-20T00:00:00Z") }), NOW)).toBe(false);
+  });
+
+  it("never settles a row whose status is unknown", () => {
+    expect(isReviewStatusSettled(row(), NOW)).toBe(false);
+    expect(isReviewStatusSettled(row({ reviewStatus: "something_else" }), NOW)).toBe(false);
   });
 });

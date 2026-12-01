@@ -70,6 +70,14 @@ interview-stage application with no interview scheduled yet isn't in the
 queue, because it needs scheduling first. The longest-waiting applications come
 first.
 
+An application also leaves your queue when its candidate's review status says
+no review is owed: `rejected`, `hired`, `hired_left` (has left), `stale`
+(expired, no follow-up) or an `on_hold` whose hold has not ended, for any
+application; and, for a resume review only, `george_reviewed`,
+`interviewer_reviewed`, `scheduling` or `interviewed`. The queue page says how
+many are hidden for this reason. Nothing is moved or deleted: the application
+keeps its stage, and changing the status back puts it back in the queue.
+
 When you open a candidate from the queue, the previous and next buttons (and
 the `j` and `k` shortcuts) walk the queue instead of the full directory. The
 pager follows whichever list you opened the candidate from, such as a filtered

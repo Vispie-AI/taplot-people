@@ -41,6 +41,8 @@ export const POST = withApi(
         eventKey: body.eventKey,
         holdUntil: body.holdUntil ? new Date(body.holdUntil) : undefined,
         force: body.force,
+        // The REST API offers the narrow system `force` door (history clean-up).
+        allowSystemForce: true,
         recordedBy: await apiKeyLabel(auth.workspaceId, auth.keyId),
         audit: {
           keyId: auth.keyId,

@@ -14,6 +14,7 @@ export const POST = withApi(
     const result = await setCandidateStatusBatch({
       workspaceId: auth.workspaceId,
       items,
+      allowSystemForce: true,
       recordedBy: await apiKeyLabel(auth.workspaceId, auth.keyId),
       audit: {
         keyId: auth.keyId,

@@ -27,6 +27,8 @@ const EXPECTED: Record<ReviewStatus, { decision: string; reason: string; withNew
   interviewed: { decision: "block", reason: "in_interview_process", withNewInfo: { decision: "block", reason: "in_interview_process" } },
   rejected: { decision: "block", reason: "closed", withNewInfo: { decision: "resubmit", reason: "new_info" } },
   hired: { decision: "block", reason: "closed", withNewInfo: { decision: "block", reason: "closed" } },
+  hired_left: { decision: "block", reason: "closed", withNewInfo: { decision: "resubmit", reason: "new_info" } },
+  stale: { decision: "allow", reason: "stale", withNewInfo: { decision: "allow", reason: "stale" } },
   on_hold: { decision: "block", reason: "on_hold", withNewInfo: { decision: "resubmit", reason: "new_info" } },
 };
 
@@ -43,6 +45,12 @@ describe("decidePush", () => {
       });
     });
   }
+
+  it("allows a stale person, and lets a person who has left be resubmitted but never one still employed", () => {
+    expect(decidePush({ status: "stale", holdUntil: null, now: NOW })).toEqual({ decision: "allow", reason: "stale" });
+    expect(decidePush({ status: "hired_left", holdUntil: null, now: NOW, newInfo: NEW_INFO })).toEqual({ decision: "resubmit", reason: "new_info" });
+    expect(decidePush({ status: "hired", holdUntil: null, now: NOW, newInfo: NEW_INFO })).toEqual({ decision: "block", reason: "closed" });
+  });
 
   it("allows a hold that has passed holdUntil, with or without new info", () => {
     expect(decidePush({ status: "on_hold", holdUntil: PAST, now: NOW })).toEqual({ decision: "allow", reason: "hold_expired" });
@@ -139,6 +147,17 @@ describe("decideCheckItem", () => {
     expect(outcome).toMatchObject({ decision: "block", reason: "in_interview_process" });
     expect(outcome.primary?.candidateId).toBe("b");
     expect(outcome.matches).toHaveLength(3);
+  });
+
+  it("treats a stale person as barely started when ranking same-name matches", () => {
+    const outcome = decideCheckItem({
+      now: NOW,
+      strong: [],
+      byName: [match("a", "stale", "name"), match("b", "pushed", "name")],
+    });
+    expect(outcome.primary?.candidateId).toBe("b");
+    const only = decideCheckItem({ now: NOW, strong: [match("a", "stale", "id")], byName: [] });
+    expect(only).toMatchObject({ decision: "allow", reason: "stale" });
   });
 
   it("ranks a closed or held person above an interview in progress, and an expired hold as barely started", () => {
