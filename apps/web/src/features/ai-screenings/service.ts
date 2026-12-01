@@ -10,6 +10,7 @@ import {
 } from "@harly/db";
 
 import { logAuditEvent } from "@/lib/audit-log";
+import { apiKeyLabel, recordAiScreenedStatus } from "@/features/candidate-status/service";
 
 import type { AiScreeningItem, ScreeningVerdict } from "./input";
 
@@ -93,11 +94,16 @@ export async function upsertAiScreenings(input: {
 
   const slugs = [...new Set(items.map((i) => jobSlugForSource(i.sourceJobId)))];
   const jobBySlug = new Map<string, string>();
+  const jobTitleBySlug = new Map<string, string>();
   const jobRows = await db
-    .select({ id: jobs.id, slug: jobs.slug })
+    .select({ id: jobs.id, slug: jobs.slug, title: jobs.title })
     .from(jobs)
     .where(and(eq(jobs.workspaceId, workspaceId), inArray(jobs.slug, slugs)));
-  for (const row of jobRows) jobBySlug.set(row.slug, row.id);
+  for (const row of jobRows) {
+    jobBySlug.set(row.slug, row.id);
+    jobTitleBySlug.set(row.slug, row.title);
+  }
+  const recordedBy = await apiKeyLabel(workspaceId, input.audit.keyId);
 
   for (const { item, index, candidateId } of resolved) {
     if (!candidateId) {
@@ -130,8 +136,22 @@ export async function upsertAiScreenings(input: {
         setWhere: sql`${candidateAiScreenings.screenedAt} <= excluded.screened_at`,
       })
       .returning({ id: candidateAiScreenings.id });
-    if (rows.length > 0) result.written += 1;
-    else result.skippedOlder += 1;
+    if (rows.length > 0) {
+      result.written += 1;
+      // A written screen records the review status `ai_reviewed` through the one
+      // status service (it never overrides a human status and never fails this write).
+      await recordAiScreenedStatus({
+        workspaceId,
+        candidateId,
+        sourceJobId: item.sourceJobId,
+        jobTitle: jobTitleBySlug.get(jobSlugForSource(item.sourceJobId)),
+        model: item.model,
+        reason: item.reason,
+        verdict: item.verdict,
+        screenedAt: values.screenedAt,
+        recordedBy,
+      });
+    } else result.skippedOlder += 1;
   }
 
   await logAuditEvent({

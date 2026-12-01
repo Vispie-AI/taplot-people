@@ -4757,6 +4757,50 @@
           "no": "Non",
           "unknown": "Inconnu"
         }
+      },
+      "ReviewStatusCard": {
+        "title": "Statut de revue",
+        "hint": "Un statut par personne, pas par candidature. Il ne change pas l'étape du pipeline.",
+        "changedAt": "Modifié",
+        "holdUntil": "En attente jusqu'au",
+        "holdEnded": "Mise en attente terminée",
+        "statuses": {
+          "received": "Nouveau",
+          "ai_reviewed": "Examiné par l'IA",
+          "pushed": "Transmis au relecteur",
+          "george_reviewed": "Examiné par le responsable",
+          "interviewer_reviewed": "Examiné par l'intervieweur",
+          "scheduling": "Entretien en cours de planification",
+          "interviewed": "Entretien passé",
+          "rejected": "Refusé",
+          "hired": "Recruté",
+          "on_hold": "En attente"
+        },
+        "verdicts": {
+          "advance": "Poursuivre",
+          "reject": "Ne pas poursuivre",
+          "hold": "En attente"
+        },
+        "actorKinds": {
+          "human": "Personne",
+          "ai": "IA",
+          "system": "Système"
+        },
+        "events": {
+          "title": "Qui a examiné",
+          "empty": "Personne n'a encore enregistré de revue.",
+          "recordedOnly": "statut inchangé",
+          "evidence": "Justificatif"
+        },
+        "form": {
+          "heading": "Enregistrer ma revue",
+          "reasonLabel": "Motif",
+          "reasonPlaceholder": "Motif (facultatif, une ligne)",
+          "advance": "Poursuivre",
+          "reject": "Ne pas poursuivre",
+          "hold": "Mettre en attente 30 jours",
+          "recorded": "Revue enregistrée."
+        }
       }
     },
     "careerPage": {
@@ -11778,6 +11822,8 @@
         "workspaceAccessDenied": "Accès à l’espace de travail refusé.",
         "candidateNotFound": "Candidat introuvable.",
         "unableToCreateNote": "Impossible de créer la note.",
+        "invalidReview": "Choisissez poursuivre, ne pas poursuivre ou mettre en attente.",
+        "unableToRecordReview": "Impossible d'enregistrer votre revue.",
         "referrerNotActive": "La personne qui recommande n’est pas un membre actif de cet espace de travail.",
         "candidateEmailExists": "Un candidat avec cette adresse e-mail existe déjà.",
         "unableToCreateCandidate": "Impossible de créer le candidat.",

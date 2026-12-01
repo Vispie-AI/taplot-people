@@ -4757,6 +4757,50 @@
           "no": "Nein",
           "unknown": "Unbekannt"
         }
+      },
+      "ReviewStatusCard": {
+        "title": "Prüfstatus",
+        "hint": "Ein Status pro Person, nicht pro Bewerbung. Er ändert die Pipeline-Phase nicht.",
+        "changedAt": "Geändert",
+        "holdUntil": "Zurückgestellt bis",
+        "holdEnded": "Zurückstellung beendet",
+        "statuses": {
+          "received": "Neu",
+          "ai_reviewed": "KI geprüft",
+          "pushed": "An Prüfende weitergegeben",
+          "george_reviewed": "Von der verantwortlichen Person geprüft",
+          "interviewer_reviewed": "Von Interviewenden geprüft",
+          "scheduling": "Interview wird geplant",
+          "interviewed": "Interview geführt",
+          "rejected": "Abgelehnt",
+          "hired": "Eingestellt",
+          "on_hold": "Zurückgestellt"
+        },
+        "verdicts": {
+          "advance": "Weiter",
+          "reject": "Nicht weiter",
+          "hold": "Zurückstellen"
+        },
+        "actorKinds": {
+          "human": "Person",
+          "ai": "KI",
+          "system": "System"
+        },
+        "events": {
+          "title": "Wer hat geprüft",
+          "empty": "Noch hat niemand eine Prüfung erfasst.",
+          "recordedOnly": "Status unverändert",
+          "evidence": "Beleg"
+        },
+        "form": {
+          "heading": "Meine Prüfung erfassen",
+          "reasonLabel": "Grund",
+          "reasonPlaceholder": "Grund (optional, eine Zeile)",
+          "advance": "Weiter",
+          "reject": "Nicht weiter",
+          "hold": "30 Tage zurückstellen",
+          "recorded": "Prüfung erfasst."
+        }
       }
     },
     "careerPage": {
@@ -11778,6 +11822,8 @@
         "workspaceAccessDenied": "Zugriff auf den Arbeitsbereich verweigert.",
         "candidateNotFound": "Kandidat nicht gefunden.",
         "unableToCreateNote": "Notiz konnte nicht erstellt werden.",
+        "invalidReview": "Wählen Sie Weiter, Nicht weiter oder Zurückstellen.",
+        "unableToRecordReview": "Ihre Prüfung konnte nicht erfasst werden.",
         "referrerNotActive": "Die empfehlende Person ist kein aktives Mitglied dieses Arbeitsbereichs.",
         "candidateEmailExists": "Es gibt bereits einen Kandidaten mit dieser E-Mail-Adresse.",
         "unableToCreateCandidate": "Kandidat konnte nicht erstellt werden.",

@@ -4757,6 +4757,50 @@
           "no": "No",
           "unknown": "Unknown"
         }
+      },
+      "ReviewStatusCard": {
+        "title": "Review status",
+        "hint": "One status per person, not per application. It does not change the pipeline stage.",
+        "changedAt": "Changed",
+        "holdUntil": "Hold until",
+        "holdEnded": "Hold ended",
+        "statuses": {
+          "received": "New",
+          "ai_reviewed": "AI reviewed",
+          "pushed": "Pushed to reviewer",
+          "george_reviewed": "Owner reviewed",
+          "interviewer_reviewed": "Interviewer reviewed",
+          "scheduling": "Scheduling interview",
+          "interviewed": "Interviewed",
+          "rejected": "Rejected",
+          "hired": "Hired",
+          "on_hold": "On hold"
+        },
+        "verdicts": {
+          "advance": "Advance",
+          "reject": "Do not advance",
+          "hold": "Hold"
+        },
+        "actorKinds": {
+          "human": "Person",
+          "ai": "AI",
+          "system": "System"
+        },
+        "events": {
+          "title": "Who looked",
+          "empty": "No one has recorded a review yet.",
+          "recordedOnly": "status unchanged",
+          "evidence": "Evidence"
+        },
+        "form": {
+          "heading": "Record my review",
+          "reasonLabel": "Reason",
+          "reasonPlaceholder": "Reason (optional, one line)",
+          "advance": "Advance",
+          "reject": "Do not advance",
+          "hold": "Hold 30 days",
+          "recorded": "Review recorded."
+        }
       }
     },
     "careerPage": {
@@ -11778,6 +11822,8 @@
         "workspaceAccessDenied": "Workspace access denied.",
         "candidateNotFound": "Candidate not found.",
         "unableToCreateNote": "Unable to create note.",
+        "invalidReview": "Choose advance, do not advance or hold.",
+        "unableToRecordReview": "Unable to record your review.",
         "referrerNotActive": "Referrer is not an active member of this workspace.",
         "candidateEmailExists": "A candidate with this email already exists.",
         "unableToCreateCandidate": "Unable to create candidate.",

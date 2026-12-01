@@ -4757,6 +4757,50 @@
           "no": "Nee",
           "unknown": "Onbekend"
         }
+      },
+      "ReviewStatusCard": {
+        "title": "Beoordelingsstatus",
+        "hint": "Eén status per persoon, niet per sollicitatie. De pipelinefase verandert niet.",
+        "changedAt": "Gewijzigd",
+        "holdUntil": "In de wacht tot",
+        "holdEnded": "Wachtstand beëindigd",
+        "statuses": {
+          "received": "Nieuw",
+          "ai_reviewed": "Door AI beoordeeld",
+          "pushed": "Doorgestuurd naar beoordelaar",
+          "george_reviewed": "Door de verantwoordelijke beoordeeld",
+          "interviewer_reviewed": "Door interviewer beoordeeld",
+          "scheduling": "Gesprek wordt gepland",
+          "interviewed": "Gesprek gehad",
+          "rejected": "Afgewezen",
+          "hired": "Aangenomen",
+          "on_hold": "In de wacht"
+        },
+        "verdicts": {
+          "advance": "Doorgaan",
+          "reject": "Niet doorgaan",
+          "hold": "In de wacht"
+        },
+        "actorKinds": {
+          "human": "Persoon",
+          "ai": "AI",
+          "system": "Systeem"
+        },
+        "events": {
+          "title": "Wie heeft gekeken",
+          "empty": "Nog niemand heeft een beoordeling vastgelegd.",
+          "recordedOnly": "status ongewijzigd",
+          "evidence": "Bewijs"
+        },
+        "form": {
+          "heading": "Mijn beoordeling vastleggen",
+          "reasonLabel": "Reden",
+          "reasonPlaceholder": "Reden (optioneel, één regel)",
+          "advance": "Doorgaan",
+          "reject": "Niet doorgaan",
+          "hold": "30 dagen in de wacht",
+          "recorded": "Beoordeling vastgelegd."
+        }
       }
     },
     "careerPage": {
@@ -11778,6 +11822,8 @@
         "workspaceAccessDenied": "Toegang tot de werkruimte geweigerd.",
         "candidateNotFound": "Kandidaat niet gevonden.",
         "unableToCreateNote": "Notitie kon niet worden aangemaakt.",
+        "invalidReview": "Kies doorgaan, niet doorgaan of in de wacht.",
+        "unableToRecordReview": "Je beoordeling kon niet worden vastgelegd.",
         "referrerNotActive": "De verwijzer is geen actief lid van deze werkruimte.",
         "candidateEmailExists": "Er bestaat al een kandidaat met dit e-mailadres.",
         "unableToCreateCandidate": "Kandidaat kon niet worden aangemaakt.",

@@ -4757,6 +4757,50 @@
           "no": "Não",
           "unknown": "Desconhecido"
         }
+      },
+      "ReviewStatusCard": {
+        "title": "Status da revisão",
+        "hint": "Um status por pessoa, não por candidatura. Ele não altera a etapa do funil.",
+        "changedAt": "Alterado",
+        "holdUntil": "Em espera até",
+        "holdEnded": "Espera encerrada",
+        "statuses": {
+          "received": "Novo",
+          "ai_reviewed": "Revisado por IA",
+          "pushed": "Enviado ao revisor",
+          "george_reviewed": "Revisado pelo responsável",
+          "interviewer_reviewed": "Revisado pelo entrevistador",
+          "scheduling": "Agendando entrevista",
+          "interviewed": "Entrevistado",
+          "rejected": "Rejeitado",
+          "hired": "Contratado",
+          "on_hold": "Em espera"
+        },
+        "verdicts": {
+          "advance": "Avançar",
+          "reject": "Não avançar",
+          "hold": "Em espera"
+        },
+        "actorKinds": {
+          "human": "Pessoa",
+          "ai": "IA",
+          "system": "Sistema"
+        },
+        "events": {
+          "title": "Quem revisou",
+          "empty": "Ninguém registrou uma revisão ainda.",
+          "recordedOnly": "status inalterado",
+          "evidence": "Evidência"
+        },
+        "form": {
+          "heading": "Registrar minha revisão",
+          "reasonLabel": "Motivo",
+          "reasonPlaceholder": "Motivo (opcional, uma linha)",
+          "advance": "Avançar",
+          "reject": "Não avançar",
+          "hold": "Em espera por 30 dias",
+          "recorded": "Revisão registrada."
+        }
       }
     },
     "careerPage": {
@@ -11778,6 +11822,8 @@
         "workspaceAccessDenied": "Acesso ao espaço de trabalho negado.",
         "candidateNotFound": "Candidato não encontrado.",
         "unableToCreateNote": "Não foi possível criar a anotação.",
+        "invalidReview": "Escolha avançar, não avançar ou em espera.",
+        "unableToRecordReview": "Não foi possível registrar sua revisão.",
         "referrerNotActive": "Quem indicou não é um membro ativo deste espaço de trabalho.",
         "candidateEmailExists": "Já existe um candidato com este e-mail.",
         "unableToCreateCandidate": "Não foi possível criar o candidato.",

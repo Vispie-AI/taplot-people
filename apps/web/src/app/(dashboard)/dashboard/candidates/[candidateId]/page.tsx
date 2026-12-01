@@ -12,6 +12,8 @@ import { RejectionReasonTag } from "@/features/rejection-reasons/RejectionReason
 import { CandidateContactLinks } from "@/features/candidates/CandidateContactLinks";
 import { AiScreeningCard } from "@/features/candidates/AiScreeningCard";
 import { listAiScreenings } from "@/features/ai-screenings/service";
+import { ReviewStatusCard } from "@/features/candidates/ReviewStatusCard";
+import { getCandidateStatus } from "@/features/candidate-status/service";
 import { getHarlyPublicOrigin } from "@/lib/public-origin";
 import { CandidateSummaryCard } from "@/features/candidates/CandidateSummaryCard";
 import { CandidatePager } from "@/features/candidates/CandidatePager";
@@ -176,6 +178,10 @@ export default async function CandidateDetailPage({
   const aiScreenings = await listAiScreenings(
     { workspaceId, appOrigin: getHarlyPublicOrigin() },
     { candidateId: candidate.id, limit: 20 },
+  );
+  const reviewStatus = await getCandidateStatus(
+    { workspaceId, appOrigin: getHarlyPublicOrigin() },
+    candidate.id,
   );
   const avatarFallbackSrcs = candidateAvatarFallbackSrcs(candidate.email, candidate.githubUrl, {
     gravatarEnabled,
@@ -391,6 +397,29 @@ export default async function CandidateDetailPage({
 
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-5">
+            {reviewStatus ? (
+              <ReviewStatusCard
+                candidateId={candidate.id}
+                status={reviewStatus.status}
+                changedAt={reviewStatus.changedAt}
+                holdUntil={reviewStatus.holdUntil}
+                holdExpired={reviewStatus.holdExpired}
+                canRecordReview={canCollaborate}
+                events={reviewStatus.events.map((event) => ({
+                  id: event.id,
+                  actorKind: event.actorKind,
+                  actorName: event.actorName,
+                  toStatus: event.toStatus,
+                  changed: event.changed,
+                  verdict: event.verdict,
+                  reason: event.reason,
+                  evidenceUrl: event.evidenceUrl,
+                  jobTitle: event.jobTitle,
+                  occurredAt: event.occurredAt,
+                }))}
+              />
+            ) : null}
+
             <AiScreeningCard
               screenings={aiScreenings.screenings.map((screening) => ({
                 jobTitle: screening.jobTitle,

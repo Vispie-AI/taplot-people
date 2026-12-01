@@ -1,5 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import { supportedEmailLocales, type EmailLocale } from "@harly/config/email-locale";
+import { CANDIDATE_REVIEW_STATUSES } from "./review-status";
 import {
   boolean,
   bigint,
@@ -1572,9 +1573,24 @@ export const candidates = pgTable(
     // (see anonymize.ts). Distinct from deletedAt: an anonymized candidate's
     // row + pipeline history stay for metrics, only identity fields are wiped.
     anonymizedAt: timestamp("anonymized_at", { withTimezone: true }),
+    // Review status of the person (not of an application): received -> ai_reviewed
+    // -> pushed -> ... See CANDIDATE_REVIEW_STATUSES; transitions are enforced by
+    // features/candidate-status. History lives in candidate_status_events.
+    reviewStatus: text("review_status").default("received").notNull(),
+    reviewStatusChangedAt: timestamp("review_status_changed_at", { withTimezone: true }),
+    // Only set while review_status = 'on_hold'.
+    reviewHoldUntil: timestamp("review_hold_until", { withTimezone: true }),
     ...timestamps(),
   },
   (table) => [
+    check(
+      "candidates_review_status_check",
+      sql`${table.reviewStatus} in (${sql.raw(CANDIDATE_REVIEW_STATUSES.map((status) => `'${status}'`).join(", "))})`,
+    ),
+    index("candidates_workspace_review_status_idx").on(
+      table.workspaceId,
+      table.reviewStatus,
+    ),
     check(
       "candidates_preferred_email_locale_check",
       sql`${table.preferredEmailLocale} is null or ${table.preferredEmailLocale} in (${sql.raw(supportedEmailLocales.map((locale) => `'${locale}'`).join(", "))})`,
@@ -3954,6 +3970,56 @@ export const candidateAiScreenings = pgTable(
     ),
     index("candidate_ai_screenings_job_idx").on(table.jobId),
     index("candidate_ai_screenings_candidate_idx").on(table.candidateId),
+  ],
+);
+
+// Append-only history of review-status actions on a candidate: who looked at
+// the person, when, why, with a link to the evidence. One row per accepted
+// request; `changed` says whether the candidate's status actually moved to
+// `toStatus` (a lower-rank review of someone further along is still recorded).
+export const candidateStatusEvents = pgTable(
+  "candidate_status_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidates.id, { onDelete: "cascade" }),
+    fromStatus: text("from_status").notNull(),
+    toStatus: text("to_status").notNull(),
+    changed: boolean("changed").notNull(),
+    // human | ai | system
+    actorKind: text("actor_kind").notNull(),
+    actorName: text("actor_name").notNull(),
+    // e.g. a Lark open_id
+    actorId: text("actor_id"),
+    // slug: resume_ingested, ai_screened, pushed, review, comment, scorecard, ...
+    action: text("action").notNull(),
+    // advance | reject | hold
+    verdict: text("verdict"),
+    reason: text("reason"),
+    evidenceUrl: text("evidence_url"),
+    jobTitle: text("job_title"),
+    // API key name / MCP client / "dashboard:<user>"
+    recordedBy: text("recorded_by").notNull(),
+    // Optional idempotency key, unique per workspace when present.
+    eventKey: text("event_key"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("candidate_status_events_candidate_idx").on(
+      table.workspaceId,
+      table.candidateId,
+      table.occurredAt.desc(),
+    ),
+    uniqueIndex("candidate_status_events_event_key_idx")
+      .on(table.workspaceId, table.eventKey)
+      .where(sql`${table.eventKey} is not null`),
   ],
 );
 
