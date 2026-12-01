@@ -243,6 +243,17 @@ demo instance only. Never enable `DEMO_MODE` on an installation with real data;
 it requires both Turnstile keys below, and `SEED_EMAIL` and `SEED_CONFIRM_WIPE`
 guard the `pnpm db:seed:demo` command.
 
+## Candidate review status
+
+Each candidate carries one review status and a history of who looked at them.
+A teammate who can add notes may record their own review from the "Review
+status" card on the candidate page: advance, do not advance (still a review,
+not a rejection) or hold for 30 days.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `HARLY_REVIEW_OWNER_EMAILS` | empty | Comma-separated emails (case-insensitive) of the owners whose advance or do-not-advance review is recorded as `george_reviewed`. Everyone else's is recorded as `interviewer_reviewed`. With the default, every review counts as an interviewer review. |
+
 ## Anti-bot challenge
 
 Set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (a Cloudflare

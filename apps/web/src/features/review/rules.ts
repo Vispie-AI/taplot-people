@@ -15,7 +15,14 @@
  * the candidate (re-application, stage move, new resume file, inbound reply)
  * moves its last activity forward and puts it back in the default queue.
  * Interview feedback is never treated as stale.
+ *
+ * Settled review status: the candidate's review status (features/candidate-status,
+ * one per person) says no review is owed, so the application leaves the queue
+ * without moving or deleting anything; changing the status back puts it back.
+ * See `isReviewStatusSettled`.
  */
+
+import { isHoldExpired } from "@/features/candidate-status/rules";
 
 /** Resume reviews older than this many days are hidden from the default queue. */
 export const STALE_RESUME_REVIEW_DAYS = 90;
@@ -37,6 +44,10 @@ export type ReviewStageRow = {
    * Omitted means unknown, which is never stale.
    */
   lastActivityAgeDays?: number;
+  /** The candidate's review status. Omitted means unknown, which is never settled. */
+  reviewStatus?: string;
+  /** When the candidate's hold ends, if on hold. */
+  reviewHoldUntil?: Date | null;
 };
 
 /** A scorecard the current user authored. */
@@ -83,6 +94,32 @@ export function isStaleResumeReview(row: ReviewStageRow): boolean {
     row.lastActivityAgeDays !== undefined &&
     row.lastActivityAgeDays > STALE_RESUME_REVIEW_DAYS
   );
+}
+
+/** Review statuses after which no review of any kind is owed (resume review or interview feedback). */
+export const SETTLED_STATUSES_ANY_KIND: readonly string[] = ["rejected", "hired", "hired_left", "stale"];
+
+/** Review statuses that mean the resume has been reviewed (or the process moved past it). */
+export const SETTLED_STATUSES_RESUME_REVIEW: readonly string[] = [
+  "george_reviewed",
+  "interviewer_reviewed",
+  "scheduling",
+  "interviewed",
+];
+
+/**
+ * The candidate's review status says no review is owed. Any row: rejected,
+ * hired, hired_left, stale, or on_hold with a hold that has not ended.
+ * Resume-review (screening) rows only: also george_reviewed,
+ * interviewer_reviewed, scheduling, interviewed. An interview-feedback row
+ * stays while the person is being scheduled or interviewed.
+ */
+export function isReviewStatusSettled(row: ReviewStageRow, now: Date): boolean {
+  const status = row.reviewStatus;
+  if (!status) return false;
+  if (SETTLED_STATUSES_ANY_KIND.includes(status)) return true;
+  if (status === "on_hold") return !isHoldExpired(status, row.reviewHoldUntil ?? null, now);
+  return row.kind === "screening" && SETTLED_STATUSES_RESUME_REVIEW.includes(status);
 }
 
 /** Interview stage, but no interview has been scheduled yet. */

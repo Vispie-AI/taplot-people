@@ -254,8 +254,10 @@ candidates per week and key-company coverage.
 An outside screening service can store its first-pass resume screen on the
 candidate: one row per candidate and job with a verdict (`strong`, `maybe` or
 `no`), a one-line reason, the criteria it checked, the model and the time. It is
-a suggestion for reviewers; it never changes a stage or status. The candidate
-page shows it in an "AI first-pass screen" card.
+a suggestion for reviewers; it never changes a pipeline stage. A written screen
+records the [review status](#candidate-review-status) `ai_reviewed` when the
+person was still `received`. The candidate page shows it in an "AI first-pass
+screen" card.
 
 `PUT /api/v1/integrations/ai-screenings` takes up to 100 items. Each item
 names the candidate by `candidateId`, or by the `sourceRecordId` of a BOSS
@@ -271,6 +273,80 @@ the exact total and the count per verdict for the same filter. Filter with
 `candidateId`, `jobId`, `sourceJobId`, `verdict`, `since` and `until`; a plain
 date means that day in Asia/Shanghai. The MCP tool `candidates_list_screenings`
 returns the same.
+
+## Candidate review status
+
+Every candidate carries one review status, per person and not per application,
+so every agent and teammate can check it before pushing the person to a human
+reviewer. Pipeline stages and applications are never touched. The keys, in
+order: `received` (new), `ai_reviewed`, `pushed`, `george_reviewed`,
+`interviewer_reviewed`, `scheduling`, `interviewed`, then `rejected`, `hired`
+(employed), `hired_left` (hired and has left), `stale` (expired, no follow-up:
+old and nobody followed up, not a judgment) and the side state `on_hold` (with
+a `holdUntil` date, default 30 days). The
+API also returns the team's label as `statusLabel`. Every action is kept as an
+event with who, when, why and an evidence link, so the candidate page can show
+who has looked at the person.
+
+An action names an actor of kind `human`, `ai` or `system`. `ai` may ask only
+for `received`, `ai_reviewed`, `pushed` and `stale`; `system` also for
+`scheduling` and `interviewed`; anything else is refused with 422. `ai` and
+`system` never move a status backwards and never touch `rejected`, `hired`,
+`hired_left` or an unexpired `on_hold` (the event is still recorded, with
+`changed: false`). `stale` moves an `ai` or `system` request only from
+`received`, `ai_reviewed`, `pushed` or an expired hold; a re-screen
+(`received`, `ai_reviewed`) does not bring a stale person back, while a push
+does. A `human` moves the status forward or to `rejected`, `hired`,
+`hired_left`, `stale` or `on_hold`, may re-open a rejected, stale or on-hold
+person, and may send `force: true`; a lower-rank human review of someone
+further along is recorded with `changed: false`. Replaying an `eventKey`
+returns the stored event and changes nothing.
+
+For a history clean-up, the REST endpoints (not the MCP tools or the dashboard)
+let a `system` actor close a person with `force: true` for `rejected`, `hired`
+or `hired_left`. A `reason` is then required (422 `reason_required`), the
+person moves only while no human has closed them: from `received`,
+`ai_reviewed`, `pushed`, `george_reviewed`, `interviewer_reviewed`, `stale`,
+`scheduling`, `interviewed` or an expired hold (a human review is an opinion,
+not a closure). From `rejected`, `hired`, `hired_left` or a running `on_hold`
+the event is recorded with `changed: false`. The response says `forced: true`
+when it moved. `ai` never has this door.
+
+- `GET /api/v1/candidates/{id}/status` (`candidates:read`): the status, when it
+  changed, `holdExpired`, the last human event, who has looked
+  (`reviewers`, each with last status, verdict and reason) and the newest 100
+  events.
+- `POST /api/v1/candidates/{id}/status` (secret key with `candidates:write`):
+  record one action. Body: `status`, `actor` (`kind`, `name`, optional `id`),
+  and optionally `action`, `verdict` (`advance`, `reject` or `hold`), `reason`,
+  `evidenceUrl`, `jobTitle`, `occurredAt`, `eventKey`, `holdUntil` and `force`.
+- `POST /api/v1/candidate-status/set` (secret key with `candidates:write`): up to
+  100 of the same actions, each with a `candidateId`; items that cannot be
+  written are listed under `unresolved`.
+- `POST /api/v1/candidate-status/check` (`candidates:read`): the pre-push
+  duplicate check for up to 200 people, each named by `candidateId`,
+  `sourceRecordId`, `sha256`, `email`, `phone` or `name`. Each result is `allow`,
+  `block`, `resubmit` or `unknown` with a reason and the last human event to
+  print on the card. A `stale` person is `allow` with reason `stale`; a
+  `hired_left` person is blocked as `closed` like a rejected one and may be
+  resubmitted with new information, while a `hired` one never is. Pass `newInfo` with a note to re-submit a person who was
+  already pushed or reviewed (not one in the interview process or hired), and
+  `confirmedDistinctFrom` to clear a same-name suspicion. A name alone only
+  raises a suspicion; it matches exact names, in either order, and the leading
+  Chinese characters of a first name that holds a display name.
+- `GET /api/v1/candidate-status` (`candidates:read`): people by status for boards
+  and reminders, filtered by `status` (comma list), `changedBefore`,
+  `changedAfter`, `createdBefore` and `createdAfter`, with the total and the
+  count per status.
+
+Each write request is recorded in the audit log with counts and ids only. The
+MCP tools `candidates_get_status`, `candidates_check_duplicate`,
+`candidates_list_by_status` and `candidates_set_status` do the same within the
+caller's role scope. A teammate who may add notes can also record their own
+review (advance, do not advance or hold) from the "Review status" card on the
+candidate page; list the owners' emails in `HARLY_REVIEW_OWNER_EMAILS` (see
+[Configuration](/deployment/configuration)) to record their reviews as
+`george_reviewed` instead of `interviewer_reviewed`.
 
 ## All scopes
 

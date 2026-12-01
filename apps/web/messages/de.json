@@ -1865,6 +1865,7 @@
       "queueDone": "{count, plural, one {Du bist am Ende der Warteschlange angekommen. # Bewerbung wartet noch auf deine Prüfung.} other {Du bist am Ende der Warteschlange angekommen. # Bewerbungen warten noch auf deine Prüfung.}}",
       "queueLimitHint": "Die {shown} am längsten wartenden werden angezeigt. Starte die Prüfung, um alle {total} durchzugehen.",
       "staleNote": "{count, plural, =0 {Keine Lebenslauf-Prüfungen ausgeblendet.} one {# Lebenslauf-Prüfung älter als 3 Monate ist ausgeblendet (über 90 Tage ohne Aktivität).} other {# Lebenslauf-Prüfungen älter als 3 Monate sind ausgeblendet (über 90 Tage ohne Aktivität).}}",
+      "statusHidden": "{count, plural, one {# ausgeblendet, weil der Prüfstatus abgeschlossen ist} other {# ausgeblendet, weil deren Prüfstatus abgeschlossen ist}}",
       "staleShown": "{count, plural, =0 {Keine Lebenslauf-Prüfungen älter als 3 Monate.} one {Inklusive # Lebenslauf-Prüfung älter als 3 Monate (über 90 Tage ohne Aktivität).} other {Inklusive # Lebenslauf-Prüfungen älter als 3 Monate (über 90 Tage ohne Aktivität).}}",
       "staleShow": "Älter als 3 Monate anzeigen",
       "staleHide": "Älter als 3 Monate ausblenden",
@@ -4756,6 +4757,52 @@
           "part": "Teilweise",
           "no": "Nein",
           "unknown": "Unbekannt"
+        }
+      },
+      "ReviewStatusCard": {
+        "title": "Prüfstatus",
+        "hint": "Ein Status pro Person, nicht pro Bewerbung. Er ändert die Pipeline-Phase nicht.",
+        "changedAt": "Geändert",
+        "holdUntil": "Zurückgestellt bis",
+        "holdEnded": "Zurückstellung beendet",
+        "statuses": {
+          "received": "Neu",
+          "ai_reviewed": "KI geprüft",
+          "pushed": "An Prüfende weitergegeben",
+          "george_reviewed": "Von der verantwortlichen Person geprüft",
+          "interviewer_reviewed": "Von Interviewenden geprüft",
+          "scheduling": "Interview wird geplant",
+          "interviewed": "Interview geführt",
+          "rejected": "Abgelehnt",
+          "hired": "Eingestellt (beschäftigt)",
+          "hired_left": "Eingestellt (ausgeschieden)",
+          "stale": "Abgelaufen, keine Nachverfolgung",
+          "on_hold": "Zurückgestellt"
+        },
+        "verdicts": {
+          "advance": "Weiter",
+          "reject": "Nicht weiter",
+          "hold": "Zurückstellen"
+        },
+        "actorKinds": {
+          "human": "Person",
+          "ai": "KI",
+          "system": "System"
+        },
+        "events": {
+          "title": "Wer hat geprüft",
+          "empty": "Noch hat niemand eine Prüfung erfasst.",
+          "recordedOnly": "Status unverändert",
+          "evidence": "Beleg"
+        },
+        "form": {
+          "heading": "Meine Prüfung erfassen",
+          "reasonLabel": "Grund",
+          "reasonPlaceholder": "Grund (optional, eine Zeile)",
+          "advance": "Weiter",
+          "reject": "Nicht weiter",
+          "hold": "30 Tage zurückstellen",
+          "recorded": "Prüfung erfasst."
         }
       }
     },
@@ -11778,6 +11825,8 @@
         "workspaceAccessDenied": "Zugriff auf den Arbeitsbereich verweigert.",
         "candidateNotFound": "Kandidat nicht gefunden.",
         "unableToCreateNote": "Notiz konnte nicht erstellt werden.",
+        "invalidReview": "Wählen Sie Weiter, Nicht weiter oder Zurückstellen.",
+        "unableToRecordReview": "Ihre Prüfung konnte nicht erfasst werden.",
         "referrerNotActive": "Die empfehlende Person ist kein aktives Mitglied dieses Arbeitsbereichs.",
         "candidateEmailExists": "Es gibt bereits einen Kandidaten mit dieser E-Mail-Adresse.",
         "unableToCreateCandidate": "Kandidat konnte nicht erstellt werden.",

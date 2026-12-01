@@ -683,7 +683,7 @@ const candidatesNeedingReview = defineMcpTool({
   name: "candidates_needing_review",
   title: "Candidates waiting for my review",
   description:
-    "Your review queue: active applications sitting in screening or interview stages where you still owe a resume review or interview feedback, longest-waiting first. Returns total, how many wait over a week and the items with application id, candidate, job, stage, the action needed and days waiting. Resume reviews with no activity for over 90 days are left out by default (staleExcluded counts them); set includeStale to list them too. Open an item with candidates_get or applications_get.",
+    "Your review queue: active applications sitting in screening or interview stages where you still owe a resume review or interview feedback, longest-waiting first. Returns total, how many wait over a week and the items with application id, candidate, job, stage, the action needed and days waiting. Resume reviews with no activity for over 90 days are left out by default (staleExcluded counts them); set includeStale to list them too. Applications whose candidate's review status is settled (rejected, hired, expired, on hold, and for resume reviews also already reviewed or in the interview process) are left out as well; statusExcluded counts them. Open an item with candidates_get or applications_get.",
   group: "candidates",
   scope: "candidates:read",
   permission: "candidates:view",
@@ -699,6 +699,7 @@ const candidatesNeedingReview = defineMcpTool({
       total: queue.total,
       waitingOverWeek: queue.waitingOverWeek,
       staleExcluded: queue.staleTotal,
+      statusExcluded: queue.statusTotal,
       items: queue.items.map((item) => ({
         applicationId: item.applicationId,
         candidateId: item.candidateId,

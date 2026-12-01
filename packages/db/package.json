@@ -26,6 +26,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./stage-kind": "./src/stage-kind.ts"
+    "./stage-kind": "./src/stage-kind.ts",
+    "./review-status": "./src/review-status.ts"
   }
 }

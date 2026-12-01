@@ -31,7 +31,7 @@ export const putAiScreeningsContract = defineContract({
   operationId: "putAiScreenings",
   summary: "Write first-pass AI resume screens",
   description:
-    "Insert or replace first-pass AI screens, one per candidate and job. Send `candidateId`, or `sourceRecordId` of a BOSS import to resolve the candidate. A screen older than the stored one for the same candidate and job is skipped, so replays are safe. Items that cannot be resolved are reported under `unresolved` and the rest are still written. A screen is a suggestion for reviewers; it never changes a stage or status. Each request is recorded in the audit log with counts only.",
+    "Insert or replace first-pass AI screens, one per candidate and job. Send `candidateId`, or `sourceRecordId` of a BOSS import to resolve the candidate. A screen older than the stored one for the same candidate and job is skipped, so replays are safe. Items that cannot be resolved are reported under `unresolved` and the rest are still written. A screen is a suggestion for reviewers; it never changes a pipeline stage. It records the review status `ai_reviewed` (actor `ai`) when the person was still `received`; a person further along keeps their status, and a refused status event never fails the screening write. Each request is recorded in the audit log with counts only.",
   tags: ["Candidates"],
   auth: { scopes: ["candidates:write"], keyTypes: ["secret"] },
   requestBody: aiScreeningsRequestSchema,

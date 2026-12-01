@@ -1865,6 +1865,7 @@
       "queueDone": "{count, plural, one {Vous êtes au bout de la file. # candidature attend encore votre révision.} other {Vous êtes au bout de la file. # candidatures attendent encore votre révision.}}",
       "queueLimitHint": "Affichage des {shown} attentes les plus longues. Commencez la révision pour parcourir les {total}.",
       "staleNote": "{count, plural, =0 {Aucune revue de CV masquée.} one {# revue de CV de plus de 3 mois est masquée (aucune activité depuis plus de 90 jours).} other {# revues de CV de plus de 3 mois sont masquées (aucune activité depuis plus de 90 jours).}}",
+      "statusHidden": "{count, plural, one {# masqué car son statut de revue est réglé} other {# masqués car leur statut de revue est réglé}}",
       "staleShown": "{count, plural, =0 {Aucune revue de CV de plus de 3 mois.} one {Inclut # revue de CV de plus de 3 mois (aucune activité depuis plus de 90 jours).} other {Inclut # revues de CV de plus de 3 mois (aucune activité depuis plus de 90 jours).}}",
       "staleShow": "Afficher les plus de 3 mois",
       "staleHide": "Masquer les plus de 3 mois",
@@ -4756,6 +4757,52 @@
           "part": "En partie",
           "no": "Non",
           "unknown": "Inconnu"
+        }
+      },
+      "ReviewStatusCard": {
+        "title": "Statut de revue",
+        "hint": "Un statut par personne, pas par candidature. Il ne change pas l'étape du pipeline.",
+        "changedAt": "Modifié",
+        "holdUntil": "En attente jusqu'au",
+        "holdEnded": "Mise en attente terminée",
+        "statuses": {
+          "received": "Nouveau",
+          "ai_reviewed": "Examiné par l'IA",
+          "pushed": "Transmis au relecteur",
+          "george_reviewed": "Examiné par le responsable",
+          "interviewer_reviewed": "Examiné par l'intervieweur",
+          "scheduling": "Entretien en cours de planification",
+          "interviewed": "Entretien passé",
+          "rejected": "Refusé",
+          "hired": "Recruté (en poste)",
+          "hired_left": "Recruté (parti)",
+          "stale": "Expiré, sans suivi",
+          "on_hold": "En attente"
+        },
+        "verdicts": {
+          "advance": "Poursuivre",
+          "reject": "Ne pas poursuivre",
+          "hold": "En attente"
+        },
+        "actorKinds": {
+          "human": "Personne",
+          "ai": "IA",
+          "system": "Système"
+        },
+        "events": {
+          "title": "Qui a examiné",
+          "empty": "Personne n'a encore enregistré de revue.",
+          "recordedOnly": "statut inchangé",
+          "evidence": "Justificatif"
+        },
+        "form": {
+          "heading": "Enregistrer ma revue",
+          "reasonLabel": "Motif",
+          "reasonPlaceholder": "Motif (facultatif, une ligne)",
+          "advance": "Poursuivre",
+          "reject": "Ne pas poursuivre",
+          "hold": "Mettre en attente 30 jours",
+          "recorded": "Revue enregistrée."
         }
       }
     },
@@ -11778,6 +11825,8 @@
         "workspaceAccessDenied": "Accès à l’espace de travail refusé.",
         "candidateNotFound": "Candidat introuvable.",
         "unableToCreateNote": "Impossible de créer la note.",
+        "invalidReview": "Choisissez poursuivre, ne pas poursuivre ou mettre en attente.",
+        "unableToRecordReview": "Impossible d'enregistrer votre revue.",
         "referrerNotActive": "La personne qui recommande n’est pas un membre actif de cet espace de travail.",
         "candidateEmailExists": "Un candidat avec cette adresse e-mail existe déjà.",
         "unableToCreateCandidate": "Impossible de créer le candidat.",

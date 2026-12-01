@@ -14,6 +14,7 @@ import { importBossResumeContract } from "./boss-resumes";
 import { syncInterviewBookingResumeContract } from "./interview-booking";
 import { talentContracts } from "./talent";
 import { aiScreeningsContracts } from "./ai-screenings";
+import { candidateStatusContracts } from "./candidate-status";
 import type { RouteDefinition } from "./types";
 
 export const apiContracts: RouteDefinition[] = [
@@ -33,4 +34,5 @@ export const apiContracts: RouteDefinition[] = [
   syncInterviewBookingResumeContract,
   ...talentContracts,
   ...aiScreeningsContracts,
+  ...candidateStatusContracts,
 ];

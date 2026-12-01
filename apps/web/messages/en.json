@@ -1865,6 +1865,7 @@
       "queueDone": "{count, plural, one {You reached the end of the queue. # application still waits on your review.} other {You reached the end of the queue. # applications still wait on your review.}}",
       "queueLimitHint": "Showing the {shown} longest-waiting. Start reviewing to walk all {total}.",
       "staleNote": "{count, plural, =0 {No resume reviews are hidden.} one {# resume review older than 3 months is hidden (no activity for over 90 days).} other {# resume reviews older than 3 months are hidden (no activity for over 90 days).}}",
+      "statusHidden": "{count, plural, one {# hidden because its review status is settled} other {# hidden because their review status is settled}}",
       "staleShown": "{count, plural, =0 {No resume reviews older than 3 months.} one {Including # resume review older than 3 months (no activity for over 90 days).} other {Including # resume reviews older than 3 months (no activity for over 90 days).}}",
       "staleShow": "Show older than 3 months",
       "staleHide": "Hide older than 3 months",
@@ -4756,6 +4757,52 @@
           "part": "Partly",
           "no": "No",
           "unknown": "Unknown"
+        }
+      },
+      "ReviewStatusCard": {
+        "title": "Review status",
+        "hint": "One status per person, not per application. It does not change the pipeline stage.",
+        "changedAt": "Changed",
+        "holdUntil": "Hold until",
+        "holdEnded": "Hold ended",
+        "statuses": {
+          "received": "New",
+          "ai_reviewed": "AI reviewed",
+          "pushed": "Pushed to reviewer",
+          "george_reviewed": "Owner reviewed",
+          "interviewer_reviewed": "Interviewer reviewed",
+          "scheduling": "Scheduling interview",
+          "interviewed": "Interviewed",
+          "rejected": "Rejected",
+          "hired": "Hired (employed)",
+          "hired_left": "Hired (has left)",
+          "stale": "Expired, no follow-up",
+          "on_hold": "On hold"
+        },
+        "verdicts": {
+          "advance": "Advance",
+          "reject": "Do not advance",
+          "hold": "Hold"
+        },
+        "actorKinds": {
+          "human": "Person",
+          "ai": "AI",
+          "system": "System"
+        },
+        "events": {
+          "title": "Who looked",
+          "empty": "No one has recorded a review yet.",
+          "recordedOnly": "status unchanged",
+          "evidence": "Evidence"
+        },
+        "form": {
+          "heading": "Record my review",
+          "reasonLabel": "Reason",
+          "reasonPlaceholder": "Reason (optional, one line)",
+          "advance": "Advance",
+          "reject": "Do not advance",
+          "hold": "Hold 30 days",
+          "recorded": "Review recorded."
         }
       }
     },
@@ -11778,6 +11825,8 @@
         "workspaceAccessDenied": "Workspace access denied.",
         "candidateNotFound": "Candidate not found.",
         "unableToCreateNote": "Unable to create note.",
+        "invalidReview": "Choose advance, do not advance or hold.",
+        "unableToRecordReview": "Unable to record your review.",
         "referrerNotActive": "Referrer is not an active member of this workspace.",
         "candidateEmailExists": "A candidate with this email already exists.",
         "unableToCreateCandidate": "Unable to create candidate.",

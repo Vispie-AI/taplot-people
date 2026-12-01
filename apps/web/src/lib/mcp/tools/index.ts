@@ -4,6 +4,7 @@ import type { McpToolDefinition } from "../types";
 import { candidatesTools } from "./candidates";
 import { jobsTools } from "./jobs";
 import { talentTools } from "./talent";
+import { candidateStatusTools } from "./candidate-status";
 import { messagesTools } from "./messages";
 import { interviewsOffersDocumentsTools } from "./interviews-offers-documents";
 import { tasksReportsAutomationsSettingsTools } from "./tasks-reports-automations-settings";
@@ -17,6 +18,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   ...workspaceTools,
   ...candidatesTools,
   ...talentTools,
+  ...candidateStatusTools,
   ...jobsTools,
   ...messagesTools,
   ...interviewsOffersDocumentsTools,
