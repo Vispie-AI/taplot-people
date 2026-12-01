@@ -154,9 +154,11 @@ describe("decideTransition: stale", () => {
 describe("decideTransition: the system force door", () => {
   const door = { force: true, allowSystemForce: true, reason: "Rejection letter sent on 2026-03-01" };
   const TARGETS = ["rejected", "hired", "hired_left"] as const;
-  const MOVABLE: ReviewStatus[] = ["received", "ai_reviewed", "pushed", "stale", "scheduling", "interviewed"];
+  const MOVABLE: ReviewStatus[] = [
+    "received", "ai_reviewed", "pushed", "george_reviewed", "interviewer_reviewed", "stale", "scheduling", "interviewed",
+  ];
 
-  it("lets system close a person nobody has decided on, for rejected, hired and hired_left only", () => {
+  it("lets system close a person no human has closed (a human review does not block it), for rejected, hired and hired_left only", () => {
     for (const current of MOVABLE) {
       for (const requested of TARGETS) {
         expect(decide("system", current, requested, door), `${current} -> ${requested}`).toMatchObject({
@@ -169,8 +171,8 @@ describe("decideTransition: the system force door", () => {
     }
   });
 
-  it("only records the event once a human decided, the person is closed, or a hold is running", () => {
-    for (const current of ["george_reviewed", "interviewer_reviewed", "rejected", "hired", "hired_left", "on_hold"] as const) {
+  it("only records the event once a human closed the person or a hold is running", () => {
+    for (const current of ["rejected", "hired", "hired_left", "on_hold"] as const) {
       for (const requested of TARGETS) {
         expect(decide("system", current, requested, { ...door, holdUntil: FUTURE }), `${current} -> ${requested}`).toMatchObject({
           ok: true,

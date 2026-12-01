@@ -185,7 +185,7 @@ export type RecordStatusInput = {
   force?: boolean;
   /**
    * Offer the narrow `system` + `force` door that closes a person (rejected,
-   * hired, hired_left) when no human has decided yet. Only the REST routes set
+   * hired, hired_left) when no human has closed the person yet. Only the REST routes set
    * it; the MCP tools and the dashboard never do.
    */
   allowSystemForce?: boolean;

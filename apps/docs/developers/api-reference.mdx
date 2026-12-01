@@ -305,10 +305,12 @@ returns the stored event and changes nothing.
 For a history clean-up, the REST endpoints (not the MCP tools or the dashboard)
 let a `system` actor close a person with `force: true` for `rejected`, `hired`
 or `hired_left`. A `reason` is then required (422 `reason_required`), the
-person moves only while no human has decided (`received`, `ai_reviewed`,
-`pushed`, `stale`, `scheduling`, `interviewed`, or an expired hold), otherwise
-the event is recorded with `changed: false`, and the response says
-`forced: true` when it moved. `ai` never has this door.
+person moves only while no human has closed them: from `received`,
+`ai_reviewed`, `pushed`, `george_reviewed`, `interviewer_reviewed`, `stale`,
+`scheduling`, `interviewed` or an expired hold (a human review is an opinion,
+not a closure). From `rejected`, `hired`, `hired_left` or a running `on_hold`
+the event is recorded with `changed: false`. The response says `forced: true`
+when it moved. `ai` never has this door.
 
 - `GET /api/v1/candidates/{id}/status` (`candidates:read`): the status, when it
   changed, `holdExpired`, the last human event, who has looked

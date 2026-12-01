@@ -43,11 +43,18 @@ export const CLOSED_STATUSES: readonly ReviewStatus[] = ["rejected", "hired", "h
  */
 export const SYSTEM_FORCE_TARGETS: readonly ReviewStatus[] = ["rejected", "hired", "hired_left"];
 
-/** Where a forced system close may land: no human has decided yet. */
+/**
+ * Where a forced system close may land: no human has closed the person yet. A
+ * human review is an opinion, not a closure, and the clean-up evidence (an
+ * employee record, a sent rejection letter) is a later fact. Protected: a human
+ * closure (rejected, hired, hired_left) and a running hold.
+ */
 const SYSTEM_FORCE_FROM: ReadonlySet<ReviewStatus> = new Set([
   "received",
   "ai_reviewed",
   "pushed",
+  "george_reviewed",
+  "interviewer_reviewed",
   "stale",
   "scheduling",
   "interviewed",

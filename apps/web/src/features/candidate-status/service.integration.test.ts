@@ -322,12 +322,26 @@ describe.skipIf(!run)("candidate review status (database)", () => {
       expect((await checkCandidatesBeforePush(viewer, [{ candidateId: id, newInfo }])).results[0]).toMatchObject({ decision: "block", reason: "closed" });
     });
 
-    it("leaves a person a human already decided on, and records the forced attempt", async () => {
-      const id = await candidate({ firstName: "Seen", lastName: "Already" });
-      await record(id, "george_reviewed", human);
-      const attempt = await record(id, "rejected", system, { force: true, allowSystemForce: true, reason: "Rejection letter" });
-      expect(attempt).toMatchObject({ status: "george_reviewed", changed: false, forced: false });
-      expect((await getCandidateStatus(viewer, id))!.events).toHaveLength(2);
+    it("leaves a person a human closed or put on hold, records the attempt, and still closes one a human only reviewed", async () => {
+      const door = { force: true, allowSystemForce: true, reason: "Rejection letter" };
+      const rejected = await candidate({ firstName: "Seen", lastName: "Rejected" });
+      await record(rejected, "rejected", human);
+      expect(await record(rejected, "hired", system, door)).toMatchObject({ status: "rejected", changed: false, forced: false });
+      expect((await getCandidateStatus(viewer, rejected))!.events).toHaveLength(2);
+      const held = await candidate({ firstName: "Seen", lastName: "Held" });
+      await record(held, "on_hold", human);
+      expect(await record(held, "rejected", system, door)).toMatchObject({ status: "on_hold", changed: false, forced: false });
+      // a human review is an opinion, not a closure: the later fact closes the person
+      for (const review of ["george_reviewed", "interviewer_reviewed"] as const) {
+        const reviewed = await candidate({ firstName: "Seen", lastName: review });
+        await record(reviewed, review, human);
+        expect(await record(reviewed, "hired", system, { ...door, reason: "Employee record" })).toMatchObject({
+          status: "hired",
+          previousStatus: review,
+          changed: true,
+          forced: true,
+        });
+      }
       const replayKey = { force: true, allowSystemForce: true, reason: "Letter", eventKey: `force-${tag}` };
       const fresh = await candidate({ firstName: "Letter", lastName: "Sent" });
       const first = await record(fresh, "rejected", system, replayKey);
