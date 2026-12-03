@@ -76,6 +76,19 @@ import {
 } from "@/features/candidates/directory-chrome";
 import { BookmarkSimpleIcon } from "@/components/ui/icons/phosphor";
 import { cn } from "@/lib/utils";
+import {
+  BOSS_CHANNEL_ANY_FILTER,
+  type BossContactDirection,
+} from "@harly/db/boss-provenance";
+
+export type CandidateRowBossProvenance = {
+  bossChannel: string;
+  bossAccountLabel: string;
+  bossShortLabel: string;
+  contactDirection: BossContactDirection;
+  greetedAtLabel: string | null;
+  bossPosition: string | null;
+};
 
 export type CandidateRow = {
   id: string;
@@ -91,6 +104,7 @@ export type CandidateRow = {
   stage: string | null;
   status: "active" | "hired" | "rejected" | "withdrawn" | null;
   source: string | null;
+  bossProvenance?: CandidateRowBossProvenance | null;
   tags: string[];
   /** Epoch millis for sorting (null when no application). */
   appliedAt: number | null;
@@ -165,6 +179,7 @@ export function CandidatesTable({
     stages: string[];
     sources: string[];
     tags: string[];
+    bossChannels?: Array<{ value: string; label: string; count: number }>;
   };
   jobNamesById?: Record<string, string>;
   initialFilters?: {
@@ -177,6 +192,7 @@ export function CandidatesTable({
     stage: string;
     status: string;
     source: string;
+    bossChannel?: string;
     tag: string;
     appliedAfter?: string;
     appliedBefore?: string;
@@ -209,6 +225,7 @@ export function CandidatesTable({
   const [stage, setStage] = useState(initialFilters?.stage ?? FILTER_ALL);
   const [status, setStatus] = useState(initialFilters?.status ?? FILTER_ALL);
   const [source, setSource] = useState(initialFilters?.source ?? FILTER_ALL);
+  const [bossChannel, setBossChannel] = useState(initialFilters?.bossChannel ?? FILTER_ALL);
   const [tag, setTag] = useState(initialFilters?.tag ?? FILTER_ALL);
   const [days, setDays] = useState(initialFilters?.days ?? FILTER_ALL);
   const [hasResume, setHasResume] = useState(initialFilters?.hasResume ? "1" : FILTER_ALL);
@@ -238,6 +255,7 @@ export function CandidatesTable({
         stage: initialFilters?.stage,
         status: initialFilters?.status,
         source: initialFilters?.source,
+        bossChannel: initialFilters?.bossChannel,
         tag: initialFilters?.tag,
         appliedAfter: appliedAfter || undefined,
         appliedBefore: appliedBefore || undefined,
@@ -290,6 +308,23 @@ export function CandidatesTable({
     () => filterOptions?.sources ?? uniqueSorted(rows.map((r) => r.source)),
     [filterOptions?.sources, rows],
   );
+  const bossChannels = useMemo(
+    () => filterOptions?.bossChannels ?? [],
+    [filterOptions?.bossChannels],
+  );
+  const bossChannelOptions = useMemo(() => {
+    if (bossChannels.length === 0) return [];
+    return [BOSS_CHANNEL_ANY_FILTER, ...bossChannels.map((entry) => entry.value)];
+  }, [bossChannels]);
+  const bossChannelLabelMap = useMemo(() => {
+    const map: Record<string, string> = {
+      [BOSS_CHANNEL_ANY_FILTER]: t("allBossChannels"),
+    };
+    for (const entry of bossChannels) {
+      map[entry.value] = `${entry.label} (${entry.count})`;
+    }
+    return map;
+  }, [bossChannels, t]);
   const tagOptions = useMemo(
     () => filterOptions?.tags ?? uniqueSorted(rows.flatMap((r) => r.tags)),
     [filterOptions?.tags, rows],
@@ -333,6 +368,7 @@ export function CandidatesTable({
     stage !== FILTER_ALL ||
     status !== FILTER_ALL ||
     source !== FILTER_ALL ||
+    bossChannel !== FILTER_ALL ||
     tag !== FILTER_ALL ||
     days !== FILTER_ALL ||
     Boolean(appliedAfter) ||
@@ -348,6 +384,7 @@ export function CandidatesTable({
     setStage(FILTER_ALL);
     setStatus(FILTER_ALL);
     setSource(FILTER_ALL);
+    setBossChannel(FILTER_ALL);
     setTag(FILTER_ALL);
     setDays(FILTER_ALL);
     setHasResume(FILTER_ALL);
@@ -573,6 +610,7 @@ export function CandidatesTable({
         stage: stage === FILTER_ALL ? undefined : stage,
         status: exportStatus,
         source: source === FILTER_ALL ? undefined : source,
+        bossChannel: bossChannel === FILTER_ALL ? undefined : bossChannel,
         tag: tag === FILTER_ALL ? undefined : tag,
         appliedAfter: appliedAfter || undefined,
         appliedBefore: appliedBefore || undefined,
@@ -598,7 +636,7 @@ export function CandidatesTable({
 
   const total = pageInfo?.total ?? filtered.length;
   const activeFilterCount =
-    [dept, role, stage, status, source, tag, days, hasResume].filter(
+    [dept, role, stage, status, source, bossChannel, tag, days, hasResume].filter(
       (v) => v !== FILTER_ALL,
     ).length +
     (multiDepts.length > 1 ? 1 : 0) +
@@ -678,6 +716,15 @@ export function CandidatesTable({
             options={["1"]}
             labelMap={{ "1": "Has resume" }}
           />
+          {bossChannelOptions.length > 0 ? (
+            <FilterChip
+              label={t("bossChannel")}
+              value={bossChannel}
+              onChange={(value) => { setBossChannel(value); navigateWithFilter("bossChannel", value); }}
+              options={bossChannelOptions}
+              labelMap={bossChannelLabelMap}
+            />
+          ) : null}
           {sources.length > 0 ? (
             <FilterChip
               label={t("source")}
@@ -857,6 +904,15 @@ export function CandidatesTable({
                                   CV
                                 </span>
                               ) : null}
+                              {row.bossProvenance ? (
+                                <span
+                                  title={row.bossProvenance.bossAccountLabel}
+                                  data-testid="candidate-boss-channel-pill"
+                                  className="inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-900"
+                                >
+                                  {row.bossProvenance.bossShortLabel}
+                                </span>
+                              ) : null}
                               {row.inPool ? (
                                 <StatusPill tone="warning" size="sm" icon={BookmarkSimpleIcon}>
                                   {t("inPool")}
@@ -874,9 +930,34 @@ export function CandidatesTable({
                               ) : null}
                             </div>
                             <p className="truncate text-[13px] text-soft-ink">
-                              {[row.role ?? row.headline, row.location].filter(Boolean).join(" · ") ||
+                              {[row.role ?? row.headline ?? row.bossProvenance?.bossPosition, row.location].filter(Boolean).join(" · ") ||
                                 (row.email.endsWith("@boss.invalid") ? "" : row.email)}
                             </p>
+                            {row.bossProvenance &&
+                            (row.bossProvenance.contactDirection !== "unknown" ||
+                              row.bossProvenance.greetedAtLabel ||
+                              (row.bossProvenance.bossPosition &&
+                                row.bossProvenance.bossPosition !== (row.role ?? row.headline))) ? (
+                              <p
+                                className="mt-0.5 truncate text-[11.5px] text-soft-ink/90"
+                                data-testid="candidate-boss-meta"
+                              >
+                                {[
+                                  row.bossProvenance.contactDirection !== "unknown"
+                                    ? t(`bossDirections.${row.bossProvenance.contactDirection}`)
+                                    : null,
+                                  row.bossProvenance.greetedAtLabel
+                                    ? t("bossGreetedAt", { time: row.bossProvenance.greetedAtLabel })
+                                    : null,
+                                  row.bossProvenance.bossPosition &&
+                                  row.bossProvenance.bossPosition !== (row.role ?? row.headline)
+                                    ? row.bossProvenance.bossPosition
+                                    : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
+                            ) : null}
                             {row.tags.length > 0 ? (
                               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
                                 {row.tags.slice(0, 3).map((t) => (

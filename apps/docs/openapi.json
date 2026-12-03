@@ -21787,7 +21787,7 @@
                 "properties": {
                   "metadata": {
                     "type": "string",
-                    "description": "JSON string containing sourceRecordId, sha256, and candidate (name, optional email, phone, position)"
+                    "description": "JSON string containing sourceRecordId, sha256, candidate (name, optional email, phone, position), and optional provenance (BOSS channel/account, recruiterSalutation, machine, contactDirection, greetedAt, greetEventKey, bossPosition, bossCandidateId, bossCandidateUrl, resumeReceivedAt)"
                   },
                   "file": {
                     "type": "string",
@@ -28662,6 +28662,755 @@
             }
           },
           "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-harly-required-scopes": [
+          "candidates:read"
+        ]
+      }
+    },
+    "/api/v1/integrations/boss/provenance": {
+      "put": {
+        "summary": "Upsert BOSS channel provenance for candidates",
+        "description": "Idempotently record or enrich BOSS Zhipin channel provenance (concrete recruiter account / Mac machine, outbound vs inbound direction, greeting timestamp, autopilot event_key, BOSS job posting, and resume receipt timestamp) for up to 200 candidates per request. Resolve candidates by candidateId, BOSS import sourceRecordId, or resume SHA-256. Merging never overwrites a known channel or earlier greeting timestamp with unknown/empty values.",
+        "operationId": "putBossProvenance",
+        "tags": [
+          "Candidates"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "written": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "unresolved": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "index": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "reason": {
+                                "type": "string",
+                                "enum": [
+                                  "candidate_not_found",
+                                  "source_record_unknown",
+                                  "sha256_unknown"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "index",
+                              "reason"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "candidateId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "bossChannel": {
+                                "type": "string"
+                              },
+                              "bossAccountLabel": {
+                                "type": "string"
+                              },
+                              "recruiterSalutation": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "machine": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "ingestPath": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "email",
+                                      "mac_auto",
+                                      "mac_manual",
+                                      "sf_mac",
+                                      "base_sync",
+                                      "people_cli",
+                                      "unknown"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "contactDirection": {
+                                "type": "string",
+                                "enum": [
+                                  "outbound",
+                                  "inbound",
+                                  "exposure_card",
+                                  "unknown"
+                                ]
+                              },
+                              "greetedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "greetEventKey": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "bossPosition": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "bossCandidateId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "bossCandidateUrl": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "resumeReceivedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "sourceRecordId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "sourceEmailMessageId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "rawMetadata": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              },
+                              "updatedAt": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "candidateId",
+                              "bossChannel",
+                              "bossAccountLabel",
+                              "recruiterSalutation",
+                              "machine",
+                              "ingestPath",
+                              "contactDirection",
+                              "greetedAt",
+                              "greetEventKey",
+                              "bossPosition",
+                              "bossCandidateId",
+                              "bossCandidateUrl",
+                              "resumeReceivedAt",
+                              "sourceRecordId",
+                              "sourceEmailMessageId",
+                              "rawMetadata",
+                              "updatedAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "written",
+                        "unresolved",
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "pagination": {
+                          "type": "object",
+                          "properties": {
+                            "nextCursor": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "hasMore": {
+                              "type": "boolean"
+                            },
+                            "limit": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "nextCursor",
+                            "hasMore",
+                            "limit"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "bossChannel": {},
+                        "bossAccountLabel": {},
+                        "recruiterSalutation": {},
+                        "machine": {},
+                        "ingestPath": {
+                          "type": "string",
+                          "enum": [
+                            "email",
+                            "mac_auto",
+                            "mac_manual",
+                            "sf_mac",
+                            "base_sync",
+                            "people_cli",
+                            "unknown"
+                          ]
+                        },
+                        "contactDirection": {
+                          "type": "string",
+                          "enum": [
+                            "outbound",
+                            "inbound",
+                            "exposure_card",
+                            "unknown"
+                          ]
+                        },
+                        "greetedAt": {},
+                        "greetEventKey": {},
+                        "bossPosition": {},
+                        "bossCandidateId": {},
+                        "bossCandidateUrl": {},
+                        "resumeReceivedAt": {},
+                        "sourceRecordId": {},
+                        "sourceEmailMessageId": {},
+                        "rawMetadata": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        "candidateId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "sha256": {}
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "items"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-harly-required-scopes": [
+          "candidates:write"
+        ],
+        "x-harly-key-types": [
+          "secret"
+        ]
+      }
+    },
+    "/api/v1/candidates/{id}/boss-provenance": {
+      "get": {
+        "summary": "Read BOSS channel provenance for one candidate",
+        "description": "Returns the candidate's recorded BOSS Zhipin channel, recruiter account, Mac machine, first-contact direction, greeting time, BOSS job posting, and correlation keys, or null if none is recorded.",
+        "operationId": "getCandidateBossProvenance",
+        "tags": [
+          "Candidates"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "candidateId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "bossChannel": {
+                              "type": "string"
+                            },
+                            "bossAccountLabel": {
+                              "type": "string"
+                            },
+                            "recruiterSalutation": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "machine": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "ingestPath": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "email",
+                                    "mac_auto",
+                                    "mac_manual",
+                                    "sf_mac",
+                                    "base_sync",
+                                    "people_cli",
+                                    "unknown"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "contactDirection": {
+                              "type": "string",
+                              "enum": [
+                                "outbound",
+                                "inbound",
+                                "exposure_card",
+                                "unknown"
+                              ]
+                            },
+                            "greetedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "greetEventKey": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "bossPosition": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "bossCandidateId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "bossCandidateUrl": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "resumeReceivedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "sourceRecordId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "sourceEmailMessageId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "rawMetadata": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {}
+                            },
+                            "updatedAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "candidateId",
+                            "bossChannel",
+                            "bossAccountLabel",
+                            "recruiterSalutation",
+                            "machine",
+                            "ingestPath",
+                            "contactDirection",
+                            "greetedAt",
+                            "greetEventKey",
+                            "bossPosition",
+                            "bossCandidateId",
+                            "bossCandidateUrl",
+                            "resumeReceivedAt",
+                            "sourceRecordId",
+                            "sourceEmailMessageId",
+                            "rawMetadata",
+                            "updatedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "pagination": {
+                          "type": "object",
+                          "properties": {
+                            "nextCursor": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "hasMore": {
+                              "type": "boolean"
+                            },
+                            "limit": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "nextCursor",
+                            "hasMore",
+                            "limit"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
             "description": "OK",
             "content": {
               "application/json": {

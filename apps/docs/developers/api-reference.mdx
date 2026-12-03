@@ -348,6 +348,28 @@ candidate page; list the owners' emails in `HARLY_REVIEW_OWNER_EMAILS` (see
 [Configuration](/deployment/configuration)) to record their reviews as
 `george_reviewed` instead of `interviewer_reviewed`.
 
+## BOSS provenance
+
+Track which BOSS Zhipin recruiter account, Mac runner machine, ingest path,
+first-contact direction, greeting timestamp, and job posting brought a
+candidate in:
+
+- `PUT /api/v1/integrations/boss/provenance` (secret key with
+  `candidates:write`): idempotent upsert for a single record or a batch of up
+  to 200 items (`{ "items": [...] }`). Each item identifies the candidate by
+  `candidateId`, `sourceRecordId`, or `sha256` and merges non-empty metadata
+  (`channel`, `recruiterSalutation`, `bossAccountName`, `machine`,
+  `ingestPath`, `contactDirection`, `greetedAt`, `greetEventKey`,
+  `bossPosition`, `bossCandidateId`, `bossCandidateUrl`, `resumeReceivedAt`,
+  `sourceEmailMessageId`) without downgrading an already-known concrete channel
+  to `boss_unknown`. Generic `boss` / `BOSS` application sources are upgraded
+  to the concrete channel label.
+- `GET /api/v1/candidates/{id}/boss-provenance` (`candidates:read`): fetch the
+  structured BOSS provenance record for one candidate.
+- `POST /api/v1/integrations/boss/resumes` (secret key with
+  `candidates:write`): accepts an optional `provenance` object alongside the
+  resume import payload so new BOSS intakes persist provenance atomically.
+
 ## All scopes
 
 ```text

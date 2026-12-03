@@ -23,6 +23,7 @@ import {
   applicationAnswers,
   applications,
   applicationQuestions,
+  candidateBossProvenance,
   candidates,
   candidateFiles,
   candidateNotes,
@@ -96,6 +97,11 @@ import { isWorkspaceStorageKey } from "@/lib/storage-validation";
 import { resumeKeyFromUrl } from "@/lib/resume/storage-key";
 import { isMailUnificationEnabled } from "@/lib/mail/feature-flag";
 import {
+  listBossProvenanceForCandidates,
+  type SerializedBossProvenance,
+} from "@/features/boss-provenance/service";
+import { bossChannelDisplayLabel } from "@harly/db/boss-provenance";
+import {
   buildCandidateDirectoryPredicates,
   buildMatchingApplicationPredicates,
   resolveDirectoryListFilters,
@@ -137,7 +143,11 @@ export type CandidateListItem = {
 };
 
 export type CandidateDirectoryPage = {
-  rows: (CandidateListItem & { tags: string[]; hasResume: boolean })[];
+  rows: (CandidateListItem & {
+    tags: string[];
+    hasResume: boolean;
+    bossProvenance?: SerializedBossProvenance | null;
+  })[];
   total: number;
   page: number;
   pageSize: number;
@@ -155,12 +165,19 @@ export type CandidateDirectorySummary = {
   }>;
 };
 
+export type CandidateBossChannelFacet = {
+  value: string;
+  label: string;
+  count: number;
+};
+
 export type CandidateDirectoryFacets = {
   departments: string[];
   roles: string[];
   stages: string[];
   sources: string[];
   tags: string[];
+  bossChannels?: CandidateBossChannelFacet[];
 };
 
 export type NoteMention = { userId: string; name: string };
@@ -730,7 +747,7 @@ export async function listCandidateDirectory(
   ]);
 
   const candidateIds = rows.map((row) => row.id);
-  const [tagRows, poolRows, privacyRows, referralRows, resumeRows] = candidateIds.length
+  const [tagRows, poolRows, privacyRows, referralRows, resumeRows, bossProvenanceByCandidate] = candidateIds.length
     ? await Promise.all([
         db
           .select({ candidateId: candidateTags.candidateId, label: candidateTags.label })
@@ -781,8 +798,9 @@ export async function listCandidateDirectory(
               inArray(candidateFiles.candidateId, candidateIds),
             ),
           ),
+        listBossProvenanceForCandidates(workspace.id, candidateIds),
       ])
-    : [[], [], [], [], []];
+    : [[], [], [], [], [], new Map()];
 
   const tagsByCandidate = new Map<string, string[]>();
   for (const row of tagRows) {
@@ -821,6 +839,7 @@ export async function listCandidateDirectory(
       isReferred: referredIds.has(row.id),
       isFeaturedReferral: featuredReferralIds.has(row.id),
       tags: tagsByCandidate.get(row.id) ?? [],
+      bossProvenance: bossProvenanceByCandidate.get(row.id) ?? null,
       latestApplication:
         row.applicationId && row.applicationJobId && row.jobTitle && row.appliedAt && row.applicationStatus
           ? {
@@ -935,7 +954,7 @@ export async function summarizeCandidateDirectory(
 export async function listCandidateDirectoryFacets(): Promise<CandidateDirectoryFacets> {
   const actor = await requireCandidateReadActor();
   const workspace = { id: actor.workspaceId };
-  const [departmentRows, roleRows, stageRows, sourceRows, tagRows] = await Promise.all([
+  const [departmentRows, roleRows, stageRows, sourceRows, tagRows, bossChannelRows] = await Promise.all([
     db
       .selectDistinct({ value: jobs.department })
       .from(jobs)
@@ -976,6 +995,29 @@ export async function listCandidateDirectoryFacets(): Promise<CandidateDirectory
         ),
       )
       .orderBy(asc(candidateTags.label)),
+    db
+      .select({
+        channel: candidateBossProvenance.bossChannel,
+        label: sql<string>`max(${candidateBossProvenance.bossAccountLabel})`.as("label"),
+        count: sql<number>`count(*)::int`.as("channel_count"),
+      })
+      .from(candidateBossProvenance)
+      .innerJoin(
+        candidates,
+        and(
+          eq(candidates.id, candidateBossProvenance.candidateId),
+          eq(candidates.workspaceId, workspace.id),
+          isNull(candidates.deletedAt),
+        ),
+      )
+      .where(
+        and(
+          eq(candidateBossProvenance.workspaceId, workspace.id),
+          candidateScopeSql(actor, candidateBossProvenance.candidateId),
+        ),
+      )
+      .groupBy(candidateBossProvenance.bossChannel)
+      .orderBy(desc(sql`count(*)`), asc(candidateBossProvenance.bossChannel)),
   ]);
 
   const values = (rows: { value: string | null }[]) =>
@@ -986,6 +1028,11 @@ export async function listCandidateDirectoryFacets(): Promise<CandidateDirectory
     stages: values(stageRows),
     sources: values(sourceRows),
     tags: values(tagRows),
+    bossChannels: bossChannelRows.map((row) => ({
+      value: row.channel,
+      label: bossChannelDisplayLabel(row.channel, row.label),
+      count: Number(row.count),
+    })),
   };
 }
 

@@ -16,7 +16,7 @@ export const importBossResumeContract = defineContract({
     metadata: z
       .string()
       .describe(
-        "JSON string containing sourceRecordId, sha256, and candidate (name, optional email, phone, position)",
+        "JSON string containing sourceRecordId, sha256, candidate (name, optional email, phone, position), and optional provenance (BOSS channel/account, recruiterSalutation, machine, contactDirection, greetedAt, greetEventKey, bossPosition, bossCandidateId, bossCandidateUrl, resumeReceivedAt)",
       ),
     file: z.string().meta({ format: "binary" }),
   }),

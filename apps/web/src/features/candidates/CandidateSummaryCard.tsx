@@ -32,6 +32,7 @@ export function CandidateSummaryCard({
   jobTitle,
   stageName,
   source,
+  bossAccountLabel = null,
   appliedAt,
   createdAt,
   tags,
@@ -41,6 +42,7 @@ export function CandidateSummaryCard({
   jobTitle: string | null;
   stageName: string | null;
   source: string | null;
+  bossAccountLabel?: string | null;
   appliedAt: string | null;
   createdAt: string;
   tags: Array<{ id: string; label: string }>;
@@ -49,6 +51,10 @@ export function CandidateSummaryCard({
 }) {
   const t = useTranslations("candidates.summaryCard");
   const tStages = useTranslations("labels.pipeline.stages");
+  const effectiveSource =
+    bossAccountLabel && (!source || /^boss$/i.test(source.trim()))
+      ? bossAccountLabel
+      : source;
   return (
     <Card className="gap-0 py-0">
       <h2 className="px-5 py-4 text-[15px] font-semibold tracking-[-0.01em] text-near-ink">
@@ -66,7 +72,13 @@ export function CandidateSummaryCard({
           ) : null}
           <InfoRow
             label={t("source")}
-            value={source ? (SOURCE_KEY[source] ? t(`sources.${SOURCE_KEY[source]}`) : source) : null}
+            value={
+              effectiveSource
+                ? SOURCE_KEY[effectiveSource]
+                  ? t(`sources.${SOURCE_KEY[effectiveSource]}`)
+                  : effectiveSource
+                : null
+            }
           />
           <InfoRow
             label={t("applied")}

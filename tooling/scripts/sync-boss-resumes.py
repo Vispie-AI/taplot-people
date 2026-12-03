@@ -23,7 +23,31 @@ import urllib.request
 import uuid
 
 MAX_BYTES = 10 * 1024 * 1024
-FIELDS = ["Source", "Candidate Name", "Canonical Object Key", "Document SHA256", "Position", "email", "phone"]
+FIELDS = [
+    "Source",
+    "Candidate Name",
+    "Canonical Object Key",
+    "Document SHA256",
+    "Position",
+    "email",
+    "phone",
+    "Source Event ID",
+    "Source Received At",
+    "Notes",
+]
+PROVENANCE_LINE_RE = re.compile(r"\[boss-provenance\]\s*(\{[^\n]+\})")
+PROVENANCE_KV_RE = re.compile(r"\[boss-provenance\]\s*(.+)")
+CHANNEL_SOURCE_TO_DIRECTION = {
+    "推荐打招呼": "outbound",
+    "搜索打招呼": "outbound",
+    "主动打招呼": "outbound",
+    "outbound": "outbound",
+    "主动投递": "inbound",
+    "inbound": "inbound",
+    "道具来源": "exposure_card",
+    "曝光刷新卡": "exposure_card",
+    "exposure_card": "exposure_card",
+}
 MIME_TYPES = {
     ".pdf": "application/pdf", ".doc": "application/msword",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -111,7 +135,128 @@ def object_name(bucket, canonical):
     return canonical
 
 
-def build_upload(record_id, fields, original):
+def _iso_from_epoch(value):
+    if value is None or value == "":
+        return None
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            num = float(text)
+        except ValueError:
+            return text
+    elif isinstance(value, (int, float)):
+        num = float(value)
+    else:
+        return None
+    if num > 1e11:
+        num /= 1000.0
+    if not (1.5e9 < num < 4.2e9):
+        return None
+    return datetime.datetime.fromtimestamp(num, datetime.timezone.utc).isoformat()
+
+
+def _parse_provenance_from_notes(notes):
+    if not isinstance(notes, str) or "[boss-provenance]" not in notes:
+        return {}
+    match = PROVENANCE_LINE_RE.search(notes)
+    if match:
+        try:
+            parsed = json.loads(match.group(1))
+            if isinstance(parsed, dict):
+                return parsed
+        except ValueError:
+            pass
+    kv_match = PROVENANCE_KV_RE.search(notes)
+    if not kv_match:
+        return {}
+    out = {}
+    for token in kv_match.group(1).strip().split():
+        if "=" in token:
+            k, v = token.split("=", 1)
+            if k and v:
+                out[k.strip()] = v.strip()
+    return out
+
+
+def extract_provenance(record_id, fields, local_entry=None):
+    """Assemble structured BOSS provenance from Base fields + local Mac ingest ledger."""
+    notes_meta = _parse_provenance_from_notes(fields.get("Notes"))
+    entry = local_entry if isinstance(local_entry, dict) else {}
+    source_event_id = str(fields.get("Source Event ID") or "").strip()
+
+    prov = {"sourceRecordId": record_id}
+
+    def put(dest_key, *candidates):
+        for val in candidates:
+            if isinstance(val, str) and val.strip():
+                prov[dest_key] = val.strip()
+                return
+
+    put("bossChannel", notes_meta.get("bossChannel"), notes_meta.get("channel"), entry.get("boss_channel"))
+    put("bossAccountLabel", notes_meta.get("bossAccountLabel"), entry.get("boss_account_label"))
+    put("recruiterSalutation", notes_meta.get("recruiterSalutation"), notes_meta.get("salutation"), entry.get("recruiter_salutation"))
+
+    inferred_machine = None
+    if "-boss-original:" in source_event_id:
+        inferred_machine = source_event_id.split("-boss-original:", 1)[0].strip() or None
+    elif source_event_id.startswith("boss-original:"):
+        parts = source_event_id.split(":")
+        if len(parts) >= 3 and parts[1].strip():
+            inferred_machine = parts[1].strip()
+    put("machine", notes_meta.get("machine"), entry.get("machine"), inferred_machine)
+
+    ingest_path = notes_meta.get("ingestPath") or notes_meta.get("ingest") or entry.get("ingest_path")
+    if not ingest_path:
+        if source_event_id.startswith("email:"):
+            ingest_path = "email"
+        elif entry.get("channel_source") == "manual_download":
+            ingest_path = "mac_manual"
+        elif entry or inferred_machine:
+            ingest_path = "mac_auto"
+        else:
+            ingest_path = "base_sync"
+    if ingest_path in ("email", "mac_auto", "mac_manual", "sf_mac", "base_sync", "people_cli", "unknown"):
+        prov["ingestPath"] = ingest_path
+
+    raw_dir = (
+        notes_meta.get("contactDirection")
+        or notes_meta.get("direction")
+        or entry.get("contact_direction")
+        or entry.get("channel_source")
+    )
+    if isinstance(raw_dir, str):
+        mapped_dir = CHANNEL_SOURCE_TO_DIRECTION.get(raw_dir.strip())
+        if mapped_dir:
+            prov["contactDirection"] = mapped_dir
+
+    greeted_at = (
+        _iso_from_epoch(notes_meta.get("greetedAt"))
+        or _iso_from_epoch(notes_meta.get("greeted_at"))
+        or _iso_from_epoch(entry.get("greeted_at"))
+    )
+    if greeted_at:
+        prov["greetedAt"] = greeted_at
+
+    put("greetEventKey", notes_meta.get("greetEventKey"), notes_meta.get("greet_event_key"), entry.get("greet_event_key"))
+    put("bossPosition", notes_meta.get("bossPosition"), notes_meta.get("boss_position"), entry.get("posting"), fields.get("Position"))
+    put("bossCandidateId", notes_meta.get("bossCandidateId"), notes_meta.get("boss_candidate_id"), entry.get("boss_candidate_id"))
+    put("bossCandidateUrl", notes_meta.get("bossCandidateUrl"), notes_meta.get("boss_candidate_url"), entry.get("boss_candidate_url"))
+    put("sourceEmailMessageId", notes_meta.get("sourceEmailMessageId"), notes_meta.get("email_message_id"))
+
+    received_at = (
+        _iso_from_epoch(notes_meta.get("resumeReceivedAt"))
+        or _iso_from_epoch(fields.get("Source Received At"))
+        or _iso_from_epoch(entry.get("queued_at"))
+    )
+    if received_at:
+        prov["resumeReceivedAt"] = received_at
+
+    return prov
+
+
+def build_upload(record_id, fields, original, *, local_entry=None):
     filename = Path(fields["Canonical Object Key"]).name
     content_type = MIME_TYPES.get(Path(filename).suffix.lower())
     if not content_type:
@@ -124,8 +269,16 @@ def build_upload(record_id, fields, original):
     position = fields.get("Position")
     if isinstance(position, str) and position:
         candidate["position"] = position
-    metadata = json.dumps({"sourceRecordId": record_id, "sha256": fields["Document SHA256"].lower(),
-                           "candidate": candidate}, ensure_ascii=False).encode()
+    provenance = extract_provenance(record_id, fields, local_entry=local_entry)
+    meta_obj = {
+        "sourceRecordId": record_id,
+        "sha256": fields["Document SHA256"].lower(),
+        "candidate": candidate,
+        "provenance": provenance,
+    }
+    if provenance.get("resumeReceivedAt"):
+        meta_obj["appliedAt"] = provenance["resumeReceivedAt"]
+    metadata = json.dumps(meta_obj, ensure_ascii=False).encode()
     boundary = "boss-" + uuid.uuid4().hex
     # Keep the original UTF-8 filename while disallowing multipart header injection.
     filename = filename.replace('"', "_").replace("\r", "_").replace("\n", "_").replace("\\", "_")
@@ -137,8 +290,8 @@ def build_upload(record_id, fields, original):
     return boundary, prefix + metadata + middle + original + f"\r\n--{boundary}--\r\n".encode()
 
 
-def import_original(config, api_key, record_id, fields, original):
-    boundary, payload = build_upload(record_id, fields, original)
+def import_original(config, api_key, record_id, fields, original, *, local_entry=None):
+    boundary, payload = build_upload(record_id, fields, original, local_entry=local_entry)
     response = json.loads(request_bytes(config["api_base_url"].rstrip("/") + "/api/v1/integrations/boss/resumes",
         headers={"Authorization": "Bearer " + api_key,
                  "Content-Type": "multipart/form-data; boundary=" + boundary}, data=payload, limit=64 * 1024))
@@ -151,10 +304,8 @@ def import_original(config, api_key, record_id, fields, original):
     return result
 
 
-def originals_on_disk(config):
-    """{sha256: local path} from the collector's ingest ledger (`local_originals_ledger`, optional: a JSON object keyed
-    by SHA256 whose entries carry `path`), so a reviewer can open an original that cannot be imported. Read only; a
-    missing or unreadable ledger gives {}."""
+def ledger_entries_on_disk(config):
+    """{sha256: entry dict} from the collector's ingest ledger (`local_originals_ledger`, optional). Read only."""
     path = config.get("local_originals_ledger")
     if not path:
         return {}
@@ -163,8 +314,15 @@ def originals_on_disk(config):
     except (OSError, ValueError):
         return {}
     entries = ledger.get("items", ledger) if isinstance(ledger, dict) else {}
-    return {str(sha).lower(): entry["path"] for sha, entry in entries.items()
-            if isinstance(entry, dict) and isinstance(entry.get("path"), str)}
+    return {str(sha).lower(): entry for sha, entry in entries.items() if isinstance(entry, dict)}
+
+
+def originals_on_disk(config):
+    """{sha256: local path} from the collector's ingest ledger (`local_originals_ledger`, optional: a JSON object keyed
+    by SHA256 whose entries carry `path`), so a reviewer can open an original that cannot be imported. Read only; a
+    missing or unreadable ledger gives {}."""
+    return {sha: entry["path"] for sha, entry in ledger_entries_on_disk(config).items()
+            if isinstance(entry.get("path"), str)}
 
 
 def sync(config, *, record_id=None, verify_repeat=False):
@@ -199,7 +357,8 @@ def sync(config, *, record_id=None, verify_repeat=False):
             for column in ("gcs_path", "local_path"):   # where a reviewer opens an original that cannot be imported
                 if column not in columns:
                     state.execute(f"ALTER TABLE resume_sync ADD COLUMN {column} TEXT")
-            local_paths = originals_on_disk(config)
+            local_entries = ledger_entries_on_disk(config)
+            local_paths = {sha: entry["path"] for sha, entry in local_entries.items() if isinstance(entry.get("path"), str)}
             for current_id, fields in lark_records(config):
                 if not source_is_boss(fields["Source"]) or record_id and record_id != current_id:
                     continue
@@ -238,9 +397,10 @@ def sync(config, *, record_id=None, verify_repeat=False):
                     original = request_bytes(url + "?alt=media", headers=headers)
                     if not original or hashlib.sha256(original).hexdigest() != sha.lower():
                         raise ValueError("GCS original does not match Document SHA256")
-                    result = import_original(config, api_key, current_id, fields, original)
+                    local_entry = local_entries.get(sha.lower())
+                    result = import_original(config, api_key, current_id, fields, original, local_entry=local_entry)
                     if verify_repeat:
-                        repeated = import_original(config, api_key, current_id, fields, original)
+                        repeated = import_original(config, api_key, current_id, fields, original, local_entry=local_entry)
                         if (result["candidateId"], result["fileId"]) != (repeated["candidateId"], repeated["fileId"]):
                             raise ValueError("Repeated import created a different attachment")
                     state.execute("""INSERT INTO resume_sync (source_record_id,sha256,candidate_id,file_id,state,updated_at,error) VALUES (?,?,?,?,?,?,NULL)

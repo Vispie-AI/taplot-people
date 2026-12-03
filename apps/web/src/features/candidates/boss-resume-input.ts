@@ -6,6 +6,7 @@ import {
   allowedResumeContentTypes,
   maxResumeFileSize,
 } from "@/lib/storage-validation";
+import { bossProvenancePayloadSchema } from "@/features/boss-provenance/input";
 
 export const bossResumeMetadataSchema = z
   .object({
@@ -16,7 +17,8 @@ export const bossResumeMetadataSchema = z
       .transform((s) => s.toLowerCase()),
     jobId: z.uuid().optional(),
     appliedAt: z.iso.datetime({ offset: true }).optional(),
-    source: z.string().trim().min(1).max(50).optional(),
+    source: z.string().trim().min(1).max(120).optional(),
+    provenance: bossProvenancePayloadSchema.optional(),
     candidate: z
       .object({
         name: z.string().trim().min(1).max(255),

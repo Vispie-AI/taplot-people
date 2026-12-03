@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { supportedEmailLocales, type EmailLocale } from "@harly/config/email-locale";
 import { CANDIDATE_REVIEW_STATUSES } from "./review-status";
+import { BOSS_CONTACT_DIRECTIONS } from "./boss-provenance";
 import {
   boolean,
   bigint,
@@ -2017,6 +2018,66 @@ export const bossResumeImports = pgTable(
     index("boss_resume_imports_file_idx").on(table.fileId),
   ],
 );
+
+// Per-candidate BOSS Zhipin channel provenance: concrete recruiter account /
+// Mac machine, first-contact direction (outbound greeting vs inbound vs
+// exposure card), greeting timestamp, correlated autopilot event_key, BOSS job
+// posting, and resume receipt timestamp. Kept per candidate so candidates
+// without a matched Harly `applications` row remain fully attributed and
+// filterable by BOSS channel.
+export const candidateBossProvenance = pgTable(
+  "candidate_boss_provenance",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidates.id, { onDelete: "cascade" }),
+    bossChannel: text("boss_channel").notNull(),
+    bossAccountLabel: text("boss_account_label").notNull(),
+    recruiterSalutation: text("recruiter_salutation"),
+    machine: text("machine"),
+    ingestPath: text("ingest_path"),
+    contactDirection: text("contact_direction").default("unknown").notNull(),
+    greetedAt: timestamp("greeted_at", { withTimezone: true }),
+    greetEventKey: text("greet_event_key"),
+    bossPosition: text("boss_position"),
+    bossCandidateId: text("boss_candidate_id"),
+    bossCandidateUrl: text("boss_candidate_url"),
+    resumeReceivedAt: timestamp("resume_received_at", { withTimezone: true }),
+    sourceRecordId: text("source_record_id"),
+    sourceEmailMessageId: text("source_email_message_id"),
+    rawMetadata: jsonb("raw_metadata")
+      .$type<Record<string, unknown>>()
+      .default(sql`'{}'::jsonb`)
+      .notNull(),
+    ...timestamps(),
+  },
+  (table) => [
+    uniqueIndex("candidate_boss_provenance_workspace_candidate_idx").on(
+      table.workspaceId,
+      table.candidateId,
+    ),
+    index("candidate_boss_provenance_workspace_channel_idx").on(
+      table.workspaceId,
+      table.bossChannel,
+    ),
+    index("candidate_boss_provenance_workspace_greeted_idx").on(
+      table.workspaceId,
+      table.greetedAt,
+    ),
+    index("candidate_boss_provenance_candidate_idx").on(table.candidateId),
+    check(
+      "candidate_boss_provenance_contact_direction_check",
+      sql`${table.contactDirection} in (${sql.raw(BOSS_CONTACT_DIRECTIONS.map((direction) => `'${direction}'`).join(", "))})`,
+    ),
+  ],
+);
+
+export type CandidateBossProvenance = typeof candidateBossProvenance.$inferSelect;
+export type NewCandidateBossProvenance = typeof candidateBossProvenance.$inferInsert;
 
 // ATS documents. These tables deliberately keep storage keys private: every
 // read goes through the authenticated document download route.

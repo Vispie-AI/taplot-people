@@ -131,6 +131,7 @@ const directoryExportSchema = z.object({
   stage: z.string().trim().max(120).optional(),
   status: z.enum(["active", "hired", "rejected", "withdrawn"]).optional(),
   source: z.string().trim().max(120).optional(),
+  bossChannel: z.string().trim().max(100).optional(),
   tag: z.string().trim().max(120).optional(),
   appliedAfter: z.string().trim().max(40).optional(),
   appliedBefore: z.string().trim().max(40).optional(),
@@ -163,7 +164,7 @@ export async function exportCandidateDirectoryAction(input: CandidateDirectoryFi
   }
 
   const csv = toSafeCsv([
-    ["Full name", "Email", "Phone", "Location", "Role", "Department", "Stage", "Status", "Source", "Tags", "Applied at"],
+    ["Full name", "Email", "Phone", "Location", "Role", "Department", "Stage", "Status", "Source", "BOSS channel", "Contact direction", "Greeted at", "BOSS position", "Tags", "Applied at"],
     ...rows.map((row) => [
       row.fullName,
       row.email,
@@ -173,7 +174,11 @@ export async function exportCandidateDirectoryAction(input: CandidateDirectoryFi
       row.latestApplication?.department ?? "",
       row.latestApplication?.currentStageName ?? "",
       row.latestApplication?.status ?? "",
-      row.latestApplication?.source ?? "",
+      row.bossProvenance?.bossAccountLabel ?? row.latestApplication?.source ?? "",
+      row.bossProvenance?.bossAccountLabel ?? "",
+      row.bossProvenance?.contactDirection ?? "",
+      row.bossProvenance?.greetedAt ?? "",
+      row.bossProvenance?.bossPosition ?? "",
       row.tags.join("; "),
       row.latestApplication?.appliedAt.toISOString().slice(0, 10) ?? "",
     ]),

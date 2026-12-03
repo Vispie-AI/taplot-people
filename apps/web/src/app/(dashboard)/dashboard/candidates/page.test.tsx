@@ -89,6 +89,7 @@ describe("candidates directory page: trash for job-limited roles", () => {
         appliedAfter: "2026-10-25",
         appliedBefore: "2026-11-23",
         hasResume: "1",
+        bossChannel: "boss_recruiter_a",
       }),
     });
 
@@ -98,6 +99,7 @@ describe("candidates directory page: trash for job-limited roles", () => {
         appliedAfter: "2026-10-25",
         appliedBefore: "2026-11-23",
         hasResume: true,
+        bossChannel: "boss_recruiter_a",
       }),
     );
   });

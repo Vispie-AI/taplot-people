@@ -25,6 +25,8 @@ import {
 } from "@/server/events/emit";
 import { serializeCandidate } from "./service";
 import type { BossResumeInput } from "./boss-resume-input";
+import { upsertCandidateBossProvenance } from "@/features/boss-provenance/service";
+import { BOSS_CHANNEL_UNKNOWN } from "@harly/db/boss-provenance";
 
 const digest = (bytes: Buffer) =>
   createHash("sha256").update(bytes).digest("hex");
@@ -291,10 +293,33 @@ export async function importBossResume(
       }
     }
 
+    const isImplicitBossImport =
+      (!input.source || /^boss/i.test(input.source)) &&
+      !input.sourceRecordId.startsWith("wechat-headhunter:") &&
+      !input.sourceRecordId.startsWith("people-cli:");
+    const savedProvenance =
+      input.provenance || isImplicitBossImport
+        ? await upsertCandidateBossProvenance(tx, workspaceId, candidate.id, {
+            ...(input.provenance ?? {}),
+            bossPosition:
+              input.provenance?.bossPosition ??
+              (input.candidate.position?.trim() &&
+              input.candidate.position.trim().toLowerCase() !== "unknown"
+                ? input.candidate.position.trim()
+                : undefined),
+            resumeReceivedAt: input.provenance?.resumeReceivedAt ?? input.appliedAt,
+            sourceRecordId: input.provenance?.sourceRecordId ?? input.sourceRecordId,
+          })
+        : null;
+    const effectiveApplicationSource =
+      savedProvenance && savedProvenance.bossChannel !== BOSS_CHANNEL_UNKNOWN
+        ? savedProvenance.bossAccountLabel
+        : (input.source ?? "boss");
+
     let applicationId: string | null = null;
     if (targetJobId) {
       const [existingApp] = await tx
-        .select({ id: applications.id })
+        .select({ id: applications.id, source: applications.source })
         .from(applications)
         .where(
           and(
@@ -306,6 +331,16 @@ export async function importBossResume(
         .limit(1);
       if (existingApp) {
         applicationId = existingApp.id;
+        if (
+          savedProvenance &&
+          savedProvenance.bossChannel !== BOSS_CHANNEL_UNKNOWN &&
+          (!existingApp.source || /^boss$/i.test(existingApp.source.trim()))
+        ) {
+          await tx
+            .update(applications)
+            .set({ source: savedProvenance.bossAccountLabel })
+            .where(eq(applications.id, existingApp.id));
+        }
       } else {
         const [firstStage] = await tx
           .select({ id: jobStages.id })
@@ -327,7 +362,7 @@ export async function importBossResume(
             jobId: targetJobId,
             currentStageId: firstStage?.id ?? null,
             status: "active",
-            source: input.source ?? "boss",
+            source: effectiveApplicationSource,
             appliedAt: input.appliedAt ? new Date(input.appliedAt) : new Date(),
           })
           .returning({ id: applications.id });
