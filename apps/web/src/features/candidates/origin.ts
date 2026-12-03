@@ -18,6 +18,7 @@ export const DIRECTORY_FILTER_KEYS = [
   "stage",
   "status",
   "source",
+  "bossChannel",
   "tag",
   "appliedAfter",
   "appliedBefore",
@@ -234,6 +235,11 @@ export function cleanDirectoryFilters(
     if (key === "list") {
       const cleaned = cleanId(single);
       if (cleaned) filters.list = cleaned;
+      continue;
+    }
+    if (key === "bossChannel") {
+      const trimmed = typeof single === "string" ? single.trim().slice(0, MAX_TEXT) : "";
+      if (trimmed && trimmed !== "__all__") filters.bossChannel = trimmed;
       continue;
     }
     const value = cleanText(single);

@@ -253,6 +253,7 @@ not a rejection) or hold for 30 days.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `HARLY_REVIEW_OWNER_EMAILS` | empty | Comma-separated emails (case-insensitive) of the owners whose advance or do-not-advance review is recorded as `george_reviewed`. Everyone else's is recorded as `interviewer_reviewed`. With the default, every review counts as an interviewer review. |
+| `HARLY_BOSS_CHANNEL_PRESETS` | empty | Optional JSON array of `{ channel, label, shortLabel?, salutations?, machines?, aliases? }` objects used to normalize BOSS Zhipin recruiter salutations and Mac runner machine IDs into canonical channels. |
 
 ## Anti-bot challenge
 

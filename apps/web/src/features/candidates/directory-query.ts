@@ -16,6 +16,7 @@ import {
 
 import {
   applications,
+  candidateBossProvenance,
   candidateFiles,
   candidates,
   candidateTags,
@@ -23,6 +24,7 @@ import {
   jobs,
   jobStages,
 } from "@harly/db";
+import { BOSS_CHANNEL_ANY_FILTER } from "@harly/db/boss-provenance";
 import {
   candidateScopeSql,
   jobScopeSql,
@@ -52,6 +54,7 @@ export type CandidateDirectoryFilters = {
   stage?: string;
   status?: CandidateApplicationStatus;
   source?: string;
+  bossChannel?: string;
   tag?: string;
   appliedAfter?: Date | string;
   appliedBefore?: Date | string;
@@ -116,6 +119,7 @@ export function originFiltersToDirectoryFilters(
         ? status
         : undefined,
     source: singleFilterValue(origin.source),
+    bossChannel: singleFilterValue(origin.bossChannel),
     tag: singleFilterValue(origin.tag),
     appliedAfter: singleFilterValue(origin.appliedAfter),
     appliedBefore: singleFilterValue(origin.appliedBefore),
@@ -324,6 +328,26 @@ export function buildCandidateDirectoryPredicates(
         ),
         and(...candDatePreds),
       )!,
+    );
+  }
+
+  if (input.bossChannel) {
+    const channelPredicates: SQL[] = [
+      eq(candidateBossProvenance.workspaceId, workspaceId),
+      eq(candidateBossProvenance.candidateId, candidates.id),
+    ];
+    if (input.bossChannel !== BOSS_CHANNEL_ANY_FILTER) {
+      channelPredicates.push(
+        eq(candidateBossProvenance.bossChannel, input.bossChannel),
+      );
+    }
+    predicates.push(
+      exists(
+        db
+          .select({ id: candidateBossProvenance.id })
+          .from(candidateBossProvenance)
+          .where(and(...channelPredicates)),
+      ),
     );
   }
 

@@ -47,12 +47,31 @@ import { can, getRolePolicy, requirePagePermission } from "@/features/workspaces
 import { candidateAvatarFallbackSrcs } from "@/lib/candidate-avatar";
 import { getWorkspaceGravatarEnabled } from "@/lib/gravatar";
 import { formatRelative, formatShort } from "@/lib/date";
+import { bossChannelShortLabel } from "@harly/db/boss-provenance";
 
 export const dynamic = "force-dynamic";
 
 function appliedLabel(value: Date, locale: string) {
   const days = Math.abs(Date.now() - value.getTime()) / 86_400_000;
   return days < 30 ? formatRelative(value, locale) : formatShort(value, locale);
+}
+
+function formatBeijingShort(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return null;
+  try {
+    return new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Shanghai",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(parsed);
+  } catch {
+    return iso.slice(5, 16).replace("T", " ");
+  }
 }
 
 type CandidatesPageProps = {
@@ -66,6 +85,7 @@ type CandidatesPageProps = {
     stage?: string;
     status?: string;
     source?: string;
+    bossChannel?: string;
     tag?: string;
     appliedAfter?: string;
     appliedBefore?: string;
@@ -132,7 +152,7 @@ export default async function CandidatesPage({ searchParams }: CandidatesPagePro
       ? Promise.resolve({ rows: [], total: 0, page: 1, pageSize: 50, hasNextPage: false })
       : listCandidateDirectory(directoryFilters),
     isQueue
-      ? Promise.resolve({ departments: [], roles: [], stages: [], sources: [], tags: [] })
+      ? Promise.resolve({ departments: [], roles: [], stages: [], sources: [], tags: [], bossChannels: [] })
       : listCandidateDirectoryFacets(),
     !isQueue && !isTrash && mappedFilters.listId
       ? getCandidateList(workspaceContext.organization.id, mappedFilters.listId)
@@ -172,7 +192,23 @@ export default async function CandidatesPage({ searchParams }: CandidatesPagePro
       department: candidate.latestApplication?.department ?? null,
       stage: candidate.latestApplication?.currentStageName ?? null,
       status: candidate.latestApplication?.status ?? null,
-      source: candidate.latestApplication?.source ?? null,
+      source:
+        candidate.bossProvenance?.bossAccountLabel ??
+        candidate.latestApplication?.source ??
+        null,
+      bossProvenance: candidate.bossProvenance
+        ? {
+            bossChannel: candidate.bossProvenance.bossChannel,
+            bossAccountLabel: candidate.bossProvenance.bossAccountLabel,
+            bossShortLabel: bossChannelShortLabel(
+              candidate.bossProvenance.bossChannel,
+              candidate.bossProvenance.bossAccountLabel,
+            ),
+            contactDirection: candidate.bossProvenance.contactDirection,
+            greetedAtLabel: formatBeijingShort(candidate.bossProvenance.greetedAt),
+            bossPosition: candidate.bossProvenance.bossPosition,
+          }
+        : null,
       tags: candidate.tags,
       appliedAt: applied ? applied.getTime() : null,
       appliedLabel: applied ? appliedLabel(applied, locale) : null,
@@ -390,6 +426,7 @@ export default async function CandidatesPage({ searchParams }: CandidatesPagePro
               stage: singleFilterValue(urlFilters.stage) ?? "__all__",
               status: mappedFilters.status ?? "__all__",
               source: singleFilterValue(urlFilters.source) ?? "__all__",
+              bossChannel: singleFilterValue(urlFilters.bossChannel) ?? "__all__",
               tag: singleFilterValue(urlFilters.tag) ?? "__all__",
               appliedAfter: singleFilterValue(urlFilters.appliedAfter) ?? "",
               appliedBefore: singleFilterValue(urlFilters.appliedBefore) ?? "",

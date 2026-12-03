@@ -14,6 +14,8 @@ import { AiScreeningCard } from "@/features/candidates/AiScreeningCard";
 import { listAiScreenings } from "@/features/ai-screenings/service";
 import { ReviewStatusCard } from "@/features/candidates/ReviewStatusCard";
 import { getCandidateStatus } from "@/features/candidate-status/service";
+import { BossProvenanceCard } from "@/features/candidates/BossProvenanceCard";
+import { getCandidateBossProvenance } from "@/features/boss-provenance/service";
 import { getHarlyPublicOrigin } from "@/lib/public-origin";
 import { CandidateSummaryCard } from "@/features/candidates/CandidateSummaryCard";
 import { CandidatePager } from "@/features/candidates/CandidatePager";
@@ -183,6 +185,7 @@ export default async function CandidateDetailPage({
     { workspaceId, appOrigin: getHarlyPublicOrigin() },
     candidate.id,
   );
+  const bossProvenance = await getCandidateBossProvenance(workspaceId, candidate.id);
   const avatarFallbackSrcs = candidateAvatarFallbackSrcs(candidate.email, candidate.githubUrl, {
     gravatarEnabled,
   });
@@ -491,10 +494,12 @@ export default async function CandidateDetailPage({
           </div>
 
           <div className="min-w-0 space-y-5">
+            <BossProvenanceCard provenance={bossProvenance} />
             <CandidateSummaryCard
               jobTitle={latestApplication?.jobTitle ?? null}
               stageName={latestApplication?.currentStageName ?? null}
               source={latestApplication?.source ?? null}
+              bossAccountLabel={bossProvenance?.bossAccountLabel ?? null}
               appliedAt={latestApplication?.appliedAt.toISOString() ?? null}
               createdAt={candidate.createdAt.toISOString()}
               tags={tags}

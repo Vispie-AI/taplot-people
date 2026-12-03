@@ -1219,6 +1219,13 @@
       "when": 1796123690864,
       "tag": "0173_candidate_review_status",
       "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1796272331554,
+      "tag": "0174_candidate_boss_provenance",
+      "breakpoints": true
     }
   ]
 }

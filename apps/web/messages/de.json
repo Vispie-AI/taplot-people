@@ -2021,7 +2021,16 @@
       "location": "Standort",
       "role": "Rolle",
       "tags": "Tags",
-      "appliedAt": "Bewerbungsdatum"
+      "appliedAt": "Bewerbungsdatum",
+      "bossChannel": "BOSS-Kanal",
+      "allBossChannels": "Alle BOSS-Kanäle",
+      "bossGreetedAt": "Angeschrieben {time}",
+      "bossDirections": {
+        "outbound": "Aktiv angeschrieben",
+        "inbound": "Eingehende Bewerbung",
+        "exposure_card": "Exposure-Karte",
+        "unknown": "BOSS"
+      }
     },
     "profileTabs": {
       "profile": "Profil",
@@ -4803,6 +4812,35 @@
           "reject": "Nicht weiter",
           "hold": "30 Tage zurückstellen",
           "recorded": "Prüfung erfasst."
+        }
+      },
+      "BossProvenanceCard": {
+        "title": "BOSS provenance",
+        "channel": "BOSS account",
+        "salutation": "Email salutation",
+        "machineAndPath": "Source / path",
+        "bossPosition": "BOSS job",
+        "greetedAt": "Greeted at",
+        "resumeReceivedAt": "Resume received",
+        "greetEventKey": "Autopilot event",
+        "bossProfile": "BOSS profile",
+        "bossCandidateId": "BOSS ID",
+        "openLink": "Open in BOSS",
+        "notRecorded": "Not recorded",
+        "directions": {
+          "outbound": "Outbound greeting",
+          "inbound": "Inbound",
+          "exposure_card": "Exposure card",
+          "unknown": "Unknown direction"
+        },
+        "ingestPaths": {
+          "email": "Email intake",
+          "mac_auto": "Mac autopilot",
+          "mac_manual": "Mac manual download",
+          "sf_mac": "SF Mac (SuperAmy)",
+          "base_sync": "Lark Base sync",
+          "people_cli": "People CLI",
+          "unknown": "Unknown path"
         }
       }
     },

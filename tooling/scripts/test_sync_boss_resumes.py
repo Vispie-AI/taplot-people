@@ -179,6 +179,30 @@ class IncrementalResumeSyncTest(unittest.TestCase):
         self.assertIn(b'"email": "candidate@example.test"', body)
         self.assertIn(b'"phone": "+1 555 010 1000"', body)
 
+    def test_forwards_structured_boss_provenance_from_notes_and_local_ledger(self):
+        fields = {
+            **self.fields,
+            "Position": "Synthetic Role | Shenzhen 15-30K",
+            "Source Event ID": "mac-alpha-boss-original:" + SHA,
+            "Source Received At": 1796200000000,
+            "Notes": '[boss-provenance] {"recruiterSalutation":"王女士","contactDirection":"outbound","greetEventKey":"evt-1"}',
+        }
+        local_entry = {
+            "channel_source": "推荐打招呼",
+            "greeted_at": 1796190000,
+            "boss_candidate_id": "boss-123",
+        }
+        _, body = sync.build_upload("rec-example", fields, ORIGINAL, local_entry=local_entry)
+        text = body.decode("utf-8", errors="replace")
+        self.assertIn('"provenance"', text)
+        self.assertIn('"recruiterSalutation": "王女士"', text)
+        self.assertIn('"machine": "mac-alpha"', text)
+        self.assertIn('"contactDirection": "outbound"', text)
+        self.assertIn('"greetEventKey": "evt-1"', text)
+        self.assertIn('"bossCandidateId": "boss-123"', text)
+        self.assertIn('"greetedAt":', text)
+        self.assertIn('"resumeReceivedAt":', text)
+
 
 if __name__ == "__main__":
     unittest.main()
