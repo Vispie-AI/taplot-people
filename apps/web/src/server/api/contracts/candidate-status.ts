@@ -263,6 +263,8 @@ export const listCandidateStatusContract = defineContract({
             changedAt: z.string().nullable(),
             createdAt: z.string(),
             holdUntil: z.string().nullable(),
+            lastEvent: eventSchema.nullable(),
+            lastHumanEvent: eventSchema.nullable(),
           }),
         ),
       }),

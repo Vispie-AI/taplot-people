@@ -36,12 +36,17 @@ export function reviewRequestFor(input: {
   userEmail: string;
   ownerEmails: ReadonlySet<string>;
   now: Date;
+  holdDays?: number;
 }): ReviewRequest {
   if (input.verdict === "hold") {
+    const days =
+      typeof input.holdDays === "number" && Number.isFinite(input.holdDays) && input.holdDays >= 1 && input.holdDays <= 180
+        ? Math.round(input.holdDays)
+        : DEFAULT_HOLD_DAYS;
     return {
       status: "on_hold",
       verdict: "hold",
-      holdUntil: new Date(input.now.getTime() + DEFAULT_HOLD_DAYS * DAY_MS),
+      holdUntil: new Date(input.now.getTime() + days * DAY_MS),
     };
   }
   const isOwner = input.ownerEmails.has(input.userEmail.trim().toLowerCase());

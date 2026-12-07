@@ -41,6 +41,7 @@ const EVENT_DESCRIPTION_KEYS: Record<string, string> = {
   "candidate.updated": "candidateUpdated",
   "candidate.referred": "candidateReferred",
   "candidate.referral_deleted": "candidateReferralDeleted",
+  "candidate_status.changed": "candidateStatusChanged",
   "interview.scheduled": "interviewScheduled",
   "interview.canceled": "interviewCanceled",
   "interview.completed": "interviewCompleted",
@@ -83,7 +84,9 @@ export function groupWebhookEvents(
     events: [],
   };
   for (const event of events) {
-    const group = known.get(event.value.split(".")[0]) ?? other;
+    const rawPrefix = event.value.split(".")[0];
+    const groupKey = rawPrefix === "candidate_status" ? "candidate" : rawPrefix;
+    const group = known.get(groupKey) ?? other;
     const descriptionKey = EVENT_DESCRIPTION_KEYS[event.value];
     group.events.push({
       ...event,

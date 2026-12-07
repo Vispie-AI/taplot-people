@@ -28,6 +28,15 @@ const payloadSchemas = {
   "candidate.referral_deleted": z
     .object({ referralId: z.string(), candidateId: z.string() })
     .passthrough(),
+  "candidate_status.changed": z
+    .object({
+      candidateId: z.string(),
+      status: z.string(),
+      previousStatus: z.string(),
+      changed: z.boolean(),
+      event: entitySchema,
+    })
+    .passthrough(),
   "interview.scheduled": z.object({ interview: entitySchema }).passthrough(),
   "interview.rescheduled": z.object({ interview: entitySchema }).passthrough(),
   "interview.completed": z.object({ interview: entitySchema }).passthrough(),
@@ -102,6 +111,7 @@ export const DOMAIN_EVENTS = {
   CANDIDATE_UPDATED: "candidate.updated",
   CANDIDATE_REFERRED: "candidate.referred",
   CANDIDATE_REFERRAL_DELETED: "candidate.referral_deleted",
+  CANDIDATE_STATUS_CHANGED: "candidate_status.changed",
   INTERVIEW_SCHEDULED: "interview.scheduled",
   INTERVIEW_CANCELED: "interview.canceled",
   INTERVIEW_COMPLETED: "interview.completed",

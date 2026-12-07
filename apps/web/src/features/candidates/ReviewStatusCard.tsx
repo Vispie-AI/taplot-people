@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
-import { recordMyReview } from "@/features/candidate-status/actions";
+import { recordMyReview, undoMyReview } from "@/features/candidate-status/actions";
 import type { ReviewVerdict } from "@/features/candidate-status/review-mapping";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -94,7 +94,7 @@ export function ReviewStatusCard({
 }) {
   const t = useTranslations("features.candidates.ReviewStatusCard");
   const [reason, setReason] = useState("");
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string; undoEventId?: string; canUndoUntil?: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
   function submit(verdict: ReviewVerdict) {
@@ -103,7 +103,27 @@ export function ReviewStatusCard({
       const result = await recordMyReview({ candidateId, verdict, reason: reason.trim() || undefined });
       if (result.success) {
         setReason("");
-        setMessage({ ok: true, text: t("form.recorded") });
+        setMessage({
+          ok: true,
+          text:
+            verdict === "advance"
+              ? `${t("form.recorded")} · 5 分钟内可撤回，之后将自动安排约面`
+              : t("form.recorded"),
+          undoEventId: result.eventId,
+          canUndoUntil: result.canUndoUntil,
+        });
+      } else {
+        setMessage({ ok: false, text: result.error });
+      }
+    });
+  }
+
+  function undo() {
+    if (!message?.undoEventId) return;
+    startTransition(async () => {
+      const result = await undoMyReview({ candidateId, eventId: message.undoEventId });
+      if (result.success) {
+        setMessage({ ok: true, text: "已撤回刚才的审核，不会触发约面通知。" });
       } else {
         setMessage({ ok: false, text: result.error });
       }
@@ -158,9 +178,16 @@ export function ReviewStatusCard({
             </Button>
           </div>
           {message ? (
-            <p role="status" className={`text-xs ${message.ok ? "text-muted-foreground" : "text-destructive"}`}>
-              {message.text}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p role="status" className={`text-xs ${message.ok ? "text-muted-foreground" : "text-destructive"}`}>
+                {message.text}
+              </p>
+              {message.ok && message.undoEventId ? (
+                <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-xs" disabled={pending} onClick={undo}>
+                  立即撤回
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ) : null}

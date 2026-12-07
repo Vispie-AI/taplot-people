@@ -165,7 +165,8 @@
       "pending": "openstaand",
       "more": "Meer",
       "search": "Zoeken",
-      "sections": "Onderdelen van {label}"
+      "sections": "Onderdelen van {label}",
+      "reviewStream": "Beoordelingsstroom"
     },
     "commandMenu": {
       "jobs": "Vacatures",
@@ -736,7 +737,8 @@
         "jobs": "Vacatures",
         "candidates": "Kandidaten",
         "workspace": "Huidige werkruimte"
-      }
+      },
+      "reviewStream": "Beoordelingsstroom"
     },
     "uiBlocks": {
       "today": "vandaag",
@@ -10311,7 +10313,8 @@
         "jobClosed": "Vacature gesloten",
         "mailReceived": "E-mail ontvangen",
         "evaluationCompleted": "AI-beoordeling afgerond",
-        "webhookReceived": "Inkomende webhook ontvangen"
+        "webhookReceived": "Inkomende webhook ontvangen",
+        "candidateStatusChanged": "Beoordelingsstatus gewijzigd"
       }
     },
     "esign": {
@@ -10922,7 +10925,8 @@
           "jobClosed": "Een vacature wordt gesloten.",
           "mailReceived": "Er komt een e-mail binnen in de conversatie van een kandidaat.",
           "evaluationCompleted": "Een AI-beoordeling is klaar.",
-          "webhookReceived": "Harly ontvangt een payload via een inkomende webhook."
+          "webhookReceived": "Harly ontvangt een payload via een inkomende webhook.",
+          "candidateStatusChanged": "De beoordelingsstatus van een kandidaat verandert."
         }
       }
     },

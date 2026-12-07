@@ -165,7 +165,8 @@
       "pending": "pending",
       "more": "More",
       "search": "Search",
-      "sections": "{label} sections"
+      "sections": "{label} sections",
+      "reviewStream": "Review Stream"
     },
     "commandMenu": {
       "jobs": "Jobs",
@@ -736,7 +737,8 @@
         "jobs": "Jobs",
         "candidates": "Candidates",
         "workspace": "Current workspace"
-      }
+      },
+      "reviewStream": "Review Stream"
     },
     "uiBlocks": {
       "today": "today",
@@ -10311,7 +10313,8 @@
         "jobClosed": "Job closed",
         "mailReceived": "Mail received",
         "evaluationCompleted": "AI evaluation completed",
-        "webhookReceived": "Inbound webhook received"
+        "webhookReceived": "Inbound webhook received",
+        "candidateStatusChanged": "Candidate review status changed"
       }
     },
     "esign": {
@@ -10922,7 +10925,8 @@
           "jobClosed": "A job is closed.",
           "mailReceived": "An email arrives in a candidate's thread.",
           "evaluationCompleted": "An AI evaluation finishes.",
-          "webhookReceived": "Harly receives a payload on an inbound webhook."
+          "webhookReceived": "Harly receives a payload on an inbound webhook.",
+          "candidateStatusChanged": "A candidate's review status changes (review, undo, or scheduling)."
         }
       }
     },
