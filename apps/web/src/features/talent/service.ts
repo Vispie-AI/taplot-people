@@ -271,6 +271,8 @@ export type TalentMatch = {
 export type TalentProfileView = {
   candidateId: string;
   name: string;
+  email: string | null;
+  phone: string | null;
   headline: string | null;
   location: string | null;
   url: string;
@@ -305,6 +307,8 @@ function profileColumns(workspaceId: string) {
     candidateId: candidates.id,
     firstName: candidates.firstName,
     lastName: candidates.lastName,
+    email: candidates.email,
+    phone: candidates.phone,
     headline: candidates.headline,
     location: sql<string | null>`coalesce(${candidates.location}, ${candidates.address})`,
     candidateCreatedAt: candidates.createdAt,
@@ -317,6 +321,8 @@ type ProfileRow = {
   candidateId: string;
   firstName: string;
   lastName: string;
+  email: string;
+  phone: string | null;
   headline: string | null;
   location: string | null;
   candidateCreatedAt: Date;
@@ -366,6 +372,8 @@ function toView(
   return {
     candidateId: row.candidateId,
     name: `${row.firstName ?? ""} ${row.lastName ?? ""}`.trim(),
+    email: row.email && !row.email.endsWith("@boss.invalid") ? row.email : null,
+    phone: row.phone,
     headline: row.headline,
     location: row.location,
     url: `${appOrigin.replace(/\/$/, "")}/dashboard/candidates/${row.candidateId}`,
