@@ -251,6 +251,29 @@ export const listCandidateFilesContract = defineContract({
   },
 });
 
+export const downloadCandidateFileContract = defineContract({
+  method: "GET",
+  path: "/api/v1/candidates/{id}/files/{fileId}/content",
+  operationId: "downloadCandidateFileContent",
+  summary: "Download candidate file binary content (secret API key)",
+  description:
+    "Streams the stored resume or attachment bytes for a workspace candidate. Requires a secret API key with `files:read` scope.",
+  tags: ["Candidates"],
+  auth: { scopes: ["files:read"], keyTypes: ["secret"] },
+  parameters: {
+    path: z.object({
+      id: z.uuid(),
+      fileId: z.uuid(),
+    }),
+  },
+  responses: {
+    200: z.string().meta({ format: "binary" }),
+    401: errorEnvelopeSchema,
+    403: errorEnvelopeSchema,
+    404: errorEnvelopeSchema,
+  },
+});
+
 export const candidatesContracts = [
   listCandidatesContract,
   createCandidateContract,
@@ -263,4 +286,5 @@ export const candidatesContracts = [
   createCandidateTagContract,
   deleteCandidateTagContract,
   listCandidateFilesContract,
+  downloadCandidateFileContract,
 ] as const;

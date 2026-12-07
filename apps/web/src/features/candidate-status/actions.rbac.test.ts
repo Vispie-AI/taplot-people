@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   requireCandidatePermission: vi.fn(),
   getWorkspaceContext: vi.fn(),
   setCandidateStatus: vi.fn(),
+  undoCandidateReview: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 
@@ -19,10 +20,12 @@ vi.mock("./service", () => ({
       super(code);
     }
   },
+  REVIEW_UNDO_WINDOW_MS: 5 * 60 * 1000,
   setCandidateStatus: mocks.setCandidateStatus,
+  undoCandidateReview: mocks.undoCandidateReview,
 }));
 
-import { recordMyReview } from "./actions";
+import { recordMyReview, undoMyReview } from "./actions";
 
 const CANDIDATE_ID = "6f0a1c3e-52a4-4f5e-9d0a-0f6f6d3f7a11";
 
@@ -72,13 +75,19 @@ describe("recordMyReview", () => {
     expect(mocks.setCandidateStatus).toHaveBeenCalledWith(expect.objectContaining({ status: "george_reviewed", verdict: "advance" }));
   });
 
-  it("puts a hold on for 30 days", async () => {
+  it("puts a hold on for 30 days by default and respects custom holdDays", async () => {
     await recordMyReview({ candidateId: CANDIDATE_ID, verdict: "hold" });
     const call = mocks.setCandidateStatus.mock.calls[0]![0];
     expect(call.status).toBe("on_hold");
     const days = (call.holdUntil.getTime() - Date.now()) / 86_400_000;
     expect(days).toBeGreaterThan(29.9);
     expect(days).toBeLessThan(30.1);
+
+    await recordMyReview({ candidateId: CANDIDATE_ID, verdict: "hold", holdDays: 7 });
+    const customCall = mocks.setCandidateStatus.mock.calls[1]![0];
+    const customDays = (customCall.holdUntil.getTime() - Date.now()) / 86_400_000;
+    expect(customDays).toBeGreaterThan(6.9);
+    expect(customDays).toBeLessThan(7.1);
   });
 
   it("rejects an unknown verdict or a malformed id without touching the database", async () => {
@@ -91,5 +100,38 @@ describe("recordMyReview", () => {
       error: "invalidReview",
     });
     expect(mocks.requireCandidatePermission).not.toHaveBeenCalled();
+  });
+});
+
+describe("undoMyReview", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.unstubAllEnvs();
+    mocks.getWorkspaceContext.mockResolvedValue({
+      organization: { id: "ws-1" },
+      user: { id: "user-1", name: "Rae Reviewer", email: "Rae@Example.test" },
+    });
+    mocks.requireCandidatePermission.mockResolvedValue(undefined);
+    mocks.undoCandidateReview.mockResolvedValue({ ok: true, restoredStatus: "pushed" });
+  });
+
+  it("checks permission and delegates to undoCandidateReview", async () => {
+    const result = await undoMyReview({ candidateId: CANDIDATE_ID });
+    expect(result).toEqual({ success: true, restoredStatus: "pushed" });
+    expect(mocks.requireCandidatePermission).toHaveBeenCalledWith("collab:write", CANDIDATE_ID);
+    expect(mocks.undoCandidateReview).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceId: "ws-1",
+        candidateId: CANDIDATE_ID,
+        actor: { name: "Rae Reviewer", id: "user-1", isOwner: false },
+      }),
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/dashboard/review");
+  });
+
+  it("returns localized error when undo window expired", async () => {
+    mocks.undoCandidateReview.mockResolvedValue({ ok: false, code: "undo_window_expired" });
+    const result = await undoMyReview({ candidateId: CANDIDATE_ID });
+    expect(result).toEqual({ success: false, error: "已超过 5 分钟撤回窗口。" });
   });
 });

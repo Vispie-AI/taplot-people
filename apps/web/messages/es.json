@@ -165,7 +165,8 @@
       "pending": "pendientes",
       "more": "Más",
       "search": "Buscar",
-      "sections": "Secciones de {label}"
+      "sections": "Secciones de {label}",
+      "reviewStream": "Flujo de revisión"
     },
     "commandMenu": {
       "jobs": "Puestos",
@@ -736,7 +737,8 @@
         "jobs": "Vacantes",
         "candidates": "Candidatos",
         "workspace": "Espacio de trabajo actual"
-      }
+      },
+      "reviewStream": "Flujo de revisión"
     },
     "uiBlocks": {
       "today": "hoy",
@@ -10311,7 +10313,8 @@
         "jobClosed": "Vacante cerrada",
         "mailReceived": "Correo recibido",
         "evaluationCompleted": "Evaluación con IA completada",
-        "webhookReceived": "Webhook entrante recibido"
+        "webhookReceived": "Webhook entrante recibido",
+        "candidateStatusChanged": "Estado de revisión cambiado"
       }
     },
     "esign": {
@@ -10922,7 +10925,8 @@
           "jobClosed": "Una vacante se cierra.",
           "mailReceived": "Llega un correo al hilo de un candidato.",
           "evaluationCompleted": "Termina una evaluación de IA.",
-          "webhookReceived": "Harly recibe un payload en un webhook entrante."
+          "webhookReceived": "Harly recibe un payload en un webhook entrante.",
+          "candidateStatusChanged": "Cambia el estado de revisión de un candidato."
         }
       }
     },

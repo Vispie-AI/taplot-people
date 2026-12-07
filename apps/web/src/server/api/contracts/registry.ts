@@ -16,6 +16,7 @@ import { talentContracts } from "./talent";
 import { aiScreeningsContracts } from "./ai-screenings";
 import { candidateStatusContracts } from "./candidate-status";
 import { bossProvenanceContracts } from "./boss-provenance";
+import { projectIntelContracts } from "./project-intel";
 import type { RouteDefinition } from "./types";
 
 export const apiContracts: RouteDefinition[] = [
@@ -37,4 +38,5 @@ export const apiContracts: RouteDefinition[] = [
   ...aiScreeningsContracts,
   ...candidateStatusContracts,
   ...bossProvenanceContracts,
+  ...projectIntelContracts,
 ];

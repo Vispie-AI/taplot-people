@@ -6856,3 +6856,48 @@ export const candidateLists = pgTable(
     ),
   ],
 );
+
+/**
+ * Cached external intelligence for games, apps, and companies referenced in
+ * candidate resumes or BOSS sourcing cards (Steam, SteamSpy, TapTap, App Store,
+ * and synced BOSS company library entries). Shared by `/dashboard/review` and
+ * `/api/v1/intel/*`.
+ */
+export const projectIntelCache = pgTable(
+  "project_intel_cache",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    normalizedKey: text("normalized_key").notNull(),
+    // "game" | "company" | "auto"
+    kind: text("kind").notNull().default("auto"),
+    displayName: text("display_name").notNull(),
+    payload: jsonb("payload")
+      .$type<Record<string, unknown>>()
+      .default(sql`'{}'::jsonb`)
+      .notNull(),
+    sourceKind: text("source_kind").notNull().default("live_search"),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    ...timestamps(),
+  },
+  (table) => [
+    uniqueIndex("project_intel_cache_workspace_key_kind_idx").on(
+      table.workspaceId,
+      table.normalizedKey,
+      table.kind,
+    ),
+    index("project_intel_cache_workspace_expires_idx").on(
+      table.workspaceId,
+      table.expiresAt,
+    ),
+    check(
+      "project_intel_cache_kind_check",
+      sql`${table.kind} in ('game', 'company', 'auto')`,
+    ),
+  ],
+);

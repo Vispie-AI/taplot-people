@@ -12,6 +12,7 @@ import {
 
 import { logAuditEvent } from "@/lib/audit-log";
 import { createLogger } from "@/lib/logger";
+import { emitWebhookEvent } from "@/server/webhooks/emit";
 
 import {
   decideCheckItem,
@@ -365,6 +366,33 @@ async function audit(
   });
 }
 
+async function emitCandidateStatusWebhook(
+  workspaceId: string,
+  result: RecordStatusResult,
+  actorId?: string | null,
+): Promise<void> {
+  if (result.replayed) return;
+  try {
+    await emitWebhookEvent(
+      workspaceId,
+      "candidate_status.changed",
+      {
+        candidateId: result.candidateId,
+        status: result.status,
+        previousStatus: result.previousStatus,
+        changed: result.changed,
+        event: result.event,
+      },
+      {
+        eventId: result.event.id,
+        actorId: actorId ?? undefined,
+      },
+    );
+  } catch (error) {
+    log.warn({ error, candidateId: result.candidateId }, "candidate_status.changed webhook failed");
+  }
+}
+
 /** One set-status request. Audited when `audit` is given (MCP writes its own audit row). */
 export async function setCandidateStatus(
   input: RecordStatusInput & { audit?: StatusWriteAudit },
@@ -382,7 +410,109 @@ export async function setCandidateStatus(
       replayed: result.replayed,
     });
   }
+  await emitCandidateStatusWebhook(input.workspaceId, result, auditContext?.actorId);
   return result;
+}
+
+export const REVIEW_UNDO_WINDOW_MS = 5 * 60 * 1000;
+
+export type UndoReviewErrorCode =
+  | "candidate_not_found"
+  | "nothing_to_undo"
+  | "undo_window_expired"
+  | "already_progressed"
+  | "not_reviewer";
+
+export type UndoReviewResult =
+  | { ok: true; restoredStatus: ReviewStatus; undoneEventId: string; event: StatusEventView }
+  | { ok: false; code: UndoReviewErrorCode };
+
+const NON_UNDOABLE_CURRENT_STATUSES = new Set<ReviewStatus>([
+  "scheduling",
+  "interviewed",
+  "hired",
+  "hired_left",
+]);
+
+/**
+ * Undo a human review within the 5-minute safety window: restores the candidate's
+ * reviewStatus back to `fromStatus` with an auditable `review_undo` event and emits
+ * `candidate_status.changed` so downstream automation cancels pending handoff.
+ */
+export async function undoCandidateReview(input: {
+  workspaceId: string;
+  candidateId: string;
+  actor: { name: string; id: string; isOwner?: boolean };
+  eventId?: string;
+  audit?: StatusWriteAudit;
+  windowMs?: number;
+  now?: Date;
+}): Promise<UndoReviewResult> {
+  const now = input.now ?? new Date();
+  const windowMs = input.windowMs ?? REVIEW_UNDO_WINDOW_MS;
+  const [candidate] = await db
+    .select({
+      id: candidates.id,
+      status: candidates.reviewStatus,
+    })
+    .from(candidates)
+    .where(and(eq(candidates.id, input.candidateId), activeCandidate(input.workspaceId)))
+    .limit(1);
+  if (!candidate) return { ok: false, code: "candidate_not_found" };
+  const current = asStatus(candidate.status);
+  if (NON_UNDOABLE_CURRENT_STATUSES.has(current)) {
+    return { ok: false, code: "already_progressed" };
+  }
+
+  const [latestHuman] = await db
+    .select()
+    .from(candidateStatusEvents)
+    .where(
+      and(
+        eq(candidateStatusEvents.workspaceId, input.workspaceId),
+        eq(candidateStatusEvents.candidateId, input.candidateId),
+        eq(candidateStatusEvents.actorKind, "human"),
+      ),
+    )
+    .orderBy(desc(candidateStatusEvents.occurredAt), desc(candidateStatusEvents.createdAt))
+    .limit(1);
+
+  if (!latestHuman || latestHuman.action !== "review") {
+    return { ok: false, code: "nothing_to_undo" };
+  }
+  if (input.eventId && latestHuman.id !== input.eventId) {
+    return { ok: false, code: "nothing_to_undo" };
+  }
+  if (!input.actor.isOwner && latestHuman.actorId && latestHuman.actorId !== input.actor.id) {
+    return { ok: false, code: "not_reviewer" };
+  }
+  if (now.getTime() - latestHuman.occurredAt.getTime() > windowMs) {
+    return { ok: false, code: "undo_window_expired" };
+  }
+
+  const rawFrom = asStatus(latestHuman.fromStatus);
+  const restoreStatus: ReviewStatus =
+    rawFrom === "george_reviewed" || rawFrom === "interviewer_reviewed" ? "pushed" : rawFrom;
+
+  const written = await setCandidateStatus({
+    workspaceId: input.workspaceId,
+    candidateId: input.candidateId,
+    status: restoreStatus,
+    actor: { kind: "human", name: input.actor.name, id: input.actor.id },
+    action: "review_undo",
+    reason: `撤回 ${latestHuman.verdict ?? "review"}（5 分钟防误触窗口）`,
+    force: true,
+    recordedBy: `dashboard:${input.actor.id}`,
+    audit: input.audit,
+    now,
+  });
+
+  return {
+    ok: true,
+    restoredStatus: written.status,
+    undoneEventId: latestHuman.id,
+    event: written.event,
+  };
 }
 
 export type BatchStatusResult = {
@@ -439,6 +569,7 @@ export async function setCandidateStatusBatch(input: {
         forced: written.forced,
         replayed: written.replayed,
       });
+      await emitCandidateStatusWebhook(input.workspaceId, written, input.audit.actorId);
     } catch (error) {
       if (!(error instanceof CandidateStatusError)) throw error;
       result.unresolved.push({ index, reason: error.code });
@@ -908,6 +1039,8 @@ export type StatusListRow = {
   changedAt: string | null;
   createdAt: string;
   holdUntil: string | null;
+  lastEvent: StatusEventView | null;
+  lastHumanEvent: StatusEventView | null;
 };
 
 /**
@@ -958,6 +1091,32 @@ export async function listCandidatesByStatus(viewer: StatusViewer, filters: Stat
   const total = filters.statuses?.length
     ? filters.statuses.reduce((sum, key) => sum + byStatus[key], 0)
     : Object.values(byStatus).reduce((sum, n) => sum + n, 0);
+
+  const pageIds = rows.map((row) => row.id);
+  const lastEventByCandidate = new Map<string, StatusEventView>();
+  const lastHumanByCandidate = new Map<string, StatusEventView>();
+  if (pageIds.length > 0) {
+    const scope = and(
+      eq(candidateStatusEvents.workspaceId, viewer.workspaceId),
+      inArray(candidateStatusEvents.candidateId, pageIds),
+    );
+    const newest = [
+      candidateStatusEvents.candidateId,
+      desc(candidateStatusEvents.occurredAt),
+      desc(candidateStatusEvents.createdAt),
+    ] as const;
+    const [latestRows, latestHumanRows] = await Promise.all([
+      db.selectDistinctOn([candidateStatusEvents.candidateId]).from(candidateStatusEvents).where(scope).orderBy(...newest),
+      db
+        .selectDistinctOn([candidateStatusEvents.candidateId])
+        .from(candidateStatusEvents)
+        .where(and(scope, eq(candidateStatusEvents.actorKind, "human")))
+        .orderBy(...newest),
+    ]);
+    for (const ev of latestRows) lastEventByCandidate.set(ev.candidateId, eventView(ev));
+    for (const ev of latestHumanRows) lastHumanByCandidate.set(ev.candidateId, eventView(ev));
+  }
+
   const candidatesView: StatusListRow[] = rows.map((row) => {
     const status = asStatus(row.status);
     return {
@@ -970,6 +1129,8 @@ export async function listCandidatesByStatus(viewer: StatusViewer, filters: Stat
       changedAt: row.changedAt?.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),
       holdUntil: row.holdUntil?.toISOString() ?? null,
+      lastEvent: lastEventByCandidate.get(row.id) ?? null,
+      lastHumanEvent: lastHumanByCandidate.get(row.id) ?? null,
     };
   });
   return {

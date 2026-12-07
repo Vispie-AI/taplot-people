@@ -165,7 +165,8 @@
       "pending": "ausstehend",
       "more": "Mehr",
       "search": "Suchen",
-      "sections": "Bereiche von {label}"
+      "sections": "Bereiche von {label}",
+      "reviewStream": "Prüf-Stream"
     },
     "commandMenu": {
       "jobs": "Stellen",
@@ -736,7 +737,8 @@
         "jobs": "Stellen",
         "candidates": "Kandidaten",
         "workspace": "Aktueller Arbeitsbereich"
-      }
+      },
+      "reviewStream": "Prüf-Stream"
     },
     "uiBlocks": {
       "today": "heute",
@@ -10311,7 +10313,8 @@
         "jobClosed": "Stelle geschlossen",
         "mailReceived": "E-Mail empfangen",
         "evaluationCompleted": "KI-Bewertung abgeschlossen",
-        "webhookReceived": "Eingehender Webhook empfangen"
+        "webhookReceived": "Eingehender Webhook empfangen",
+        "candidateStatusChanged": "Kandidaten-Prüfstatus geändert"
       }
     },
     "esign": {
@@ -10922,7 +10925,8 @@
           "jobClosed": "Eine Stelle wird geschlossen.",
           "mailReceived": "Eine E-Mail geht im Verlauf eines Kandidaten ein.",
           "evaluationCompleted": "Eine KI-Bewertung ist abgeschlossen.",
-          "webhookReceived": "Harly empfängt eine Payload über einen eingehenden Webhook."
+          "webhookReceived": "Harly empfängt eine Payload über einen eingehenden Webhook.",
+          "candidateStatusChanged": "Der Prüfstatus eines Kandidaten ändert sich."
         }
       }
     },

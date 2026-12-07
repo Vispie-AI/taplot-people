@@ -4,6 +4,7 @@ import {
   Bookmark,
   Briefcase,
   CalendarDays,
+  ClipboardCheck,
   FileText,
   Globe,
   Home,
@@ -94,6 +95,12 @@ export const primaryNav: NavItem[] = [
     href: "/dashboard/candidates",
     icon: Users,
     children: [
+      {
+        messageKey: "reviewStream",
+        href: "/dashboard/review" as Route,
+        icon: ClipboardCheck,
+        requiredPermission: "candidates:view",
+      },
       {
         messageKey: "candidates",
         href: "/dashboard/candidates",
