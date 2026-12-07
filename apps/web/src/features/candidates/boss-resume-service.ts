@@ -14,6 +14,7 @@ import {
 } from "@harly/db";
 
 import { storage } from "@/lib/storage";
+import { extractResumeText } from "@/lib/resume/extract-text";
 import {
   privateResumeFileUrl,
   resumeKeyFromUrl,
@@ -23,6 +24,7 @@ import {
   persistDomainEvent,
   publishPersistedDomainEvents,
 } from "@/server/events/emit";
+import { extractResumeContactDetails } from "./resume-contact-extract";
 import { serializeCandidate } from "./service";
 import type { BossResumeInput } from "./boss-resume-input";
 import { upsertCandidateBossProvenance } from "@/features/boss-provenance/service";
@@ -57,6 +59,21 @@ export async function importBossResume(
     throw ApiError.unprocessable(
       "Document SHA256 does not match the original.",
     );
+  }
+  // Best-effort contact extraction from the uploaded resume bytes before
+  // entering the DB transaction so PDF parsing never holds the advisory lock.
+  let extractedContacts: { email?: string; phone?: string } = {};
+  if (!input.candidate.email || !input.candidate.phone) {
+    try {
+      const { text } = await extractResumeText({
+        buffer: input.bytes,
+        fileName: input.fileName,
+        mimeType: input.contentType,
+      });
+      extractedContacts = extractResumeContactDetails(text);
+    } catch {
+      // Never block resume import on text extraction failure.
+    }
   }
   const result = await db.transaction(async (tx) => {
     // Serialize this integration per workspace, across processes and API keys.
@@ -155,17 +172,35 @@ export async function importBossResume(
       candidate = matches[0];
     }
     let event;
+    const isEmailFree = async (address: string, excludeId?: string) => {
+      const [conflict] = await tx
+        .select({ id: candidates.id })
+        .from(candidates)
+        .where(
+          and(
+            eq(candidates.workspaceId, workspaceId),
+            isNull(candidates.deletedAt),
+            sql`lower(${candidates.email}) = ${address.toLowerCase()}`,
+          ),
+        )
+        .limit(1);
+      return !conflict || conflict.id === excludeId;
+    };
     if (!candidate) {
       // BOSS often withholds email. Never merge people by display name alone.
-      const email =
-        input.candidate.email?.toLowerCase() ??
-        `${digest(Buffer.from(input.sourceRecordId))}@boss.invalid`;
+      let email = input.candidate.email?.toLowerCase();
+      if (!email && extractedContacts.email) {
+        if (await isEmailFree(extractedContacts.email)) {
+          email = extractedContacts.email;
+        }
+      }
+      email ??= `${digest(Buffer.from(input.sourceRecordId))}@boss.invalid`;
       const values = {
         workspaceId,
         firstName: input.candidate.name,
         lastName: "",
         email,
-        phone: input.candidate.phone ?? null,
+        phone: input.candidate.phone ?? extractedContacts.phone ?? null,
         headline: input.candidate.position ?? null,
       };
       const [created] = await tx
@@ -187,6 +222,31 @@ export async function importBossResume(
           .select()
           .from(candidates)
           .where(and(active, sql`lower(${candidates.email}) = ${email}`));
+      }
+    } else {
+      const updates: Partial<typeof candidates.$inferInsert> = {};
+      const nextPhone = input.candidate.phone ?? extractedContacts.phone;
+      if (!candidate.phone && nextPhone) {
+        updates.phone = nextPhone;
+      }
+      const nextEmail = (
+        input.candidate.email ?? extractedContacts.email
+      )?.toLowerCase();
+      if (
+        candidate.email.endsWith("@boss.invalid") &&
+        nextEmail &&
+        !nextEmail.endsWith("@boss.invalid") &&
+        (await isEmailFree(nextEmail, candidate.id))
+      ) {
+        updates.email = nextEmail;
+      }
+      if (Object.keys(updates).length > 0) {
+        const [updated] = await tx
+          .update(candidates)
+          .set({ ...updates, updatedAt: new Date() })
+          .where(eq(candidates.id, candidate.id))
+          .returning();
+        if (updated) candidate = updated;
       }
     }
     if (!candidate) throw ApiError.conflict("Candidate could not be resolved.");

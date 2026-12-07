@@ -293,8 +293,10 @@ export function CandidateDetailsPanel({
   const applicationsWithAnswers = applications.filter(
     (application) => application.answers.length > 0,
   );
+  const displayEmail =
+    email && !email.toLowerCase().endsWith("@boss.invalid") ? email : null;
   const hasContactDetails = Boolean(
-    email || phone || address || linkedinUrl || githubUrl || websiteUrl,
+    displayEmail || phone || address || linkedinUrl || githubUrl || websiteUrl,
   );
 
   return (
@@ -376,18 +378,20 @@ export function CandidateDetailsPanel({
           <Section hidden={!hasContactDetails}>
             <SectionLabel>{t("contactDetails")}</SectionLabel>
             <InfoRows className="mt-4">
-              <InfoRow
-                label={t("email")}
-                value={
-                  <a
-                    href={`mailto:${email}`}
-                    className="inline-flex items-center gap-2 text-near-ink transition-colors hover:underline"
-                  >
-                    <Mail className="size-3.5 shrink-0 text-soft-ink" />
-                    {email}
-                  </a>
-                }
-              />
+              {displayEmail ? (
+                <InfoRow
+                  label={t("email")}
+                  value={
+                    <a
+                      href={`mailto:${displayEmail}`}
+                      className="inline-flex items-center gap-2 text-near-ink transition-colors hover:underline"
+                    >
+                      <Mail className="size-3.5 shrink-0 text-soft-ink" />
+                      {displayEmail}
+                    </a>
+                  }
+                />
+              ) : null}
               {phone ? (
                 <InfoRow
                   label={t("phone")}

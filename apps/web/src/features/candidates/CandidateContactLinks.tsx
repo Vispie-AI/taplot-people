@@ -64,11 +64,13 @@ export function CandidateContactLinks({
   websiteUrl: string | null;
 }) {
   const t = useTranslations("features.candidates.contactLinks");
+  const displayEmail =
+    email && !email.toLowerCase().endsWith("@boss.invalid") ? email : null;
   return (
     <TooltipProvider delayDuration={150}>
       <div className="flex flex-wrap items-center gap-0.5">
-        {email ? (
-          <ContactIconLink href={`mailto:${email}`} label={t("email")}>
+        {displayEmail ? (
+          <ContactIconLink href={`mailto:${displayEmail}`} label={t("email")}>
             <Mail className="size-4" strokeWidth={1.6} />
           </ContactIconLink>
         ) : null}
