@@ -7,7 +7,13 @@ import { getTranslations } from "@/i18n/server";
 import { getWorkspaceContext } from "@/features/workspaces/context";
 import { requireCandidatePermission } from "@/features/workspaces/permissions-server";
 
-import { CandidateStatusError, REVIEW_UNDO_WINDOW_MS, setCandidateStatus, undoCandidateReview } from "./service";
+import {
+  CandidateStatusError,
+  dispatchCandidateNow,
+  REVIEW_UNDO_WINDOW_MS,
+  setCandidateStatus,
+  undoCandidateReview,
+} from "./service";
 import type { ReviewStatus } from "./input";
 import { REVIEW_VERDICTS, parseReviewOwnerEmails, reviewRequestFor } from "./review-mapping";
 
@@ -23,6 +29,15 @@ const undoSchema = z.object({
   candidateId: z.uuid(),
   eventId: z.uuid().optional(),
 });
+
+const dispatchNowSchema = z.object({
+  candidateId: z.uuid(),
+  jobTitle: z.string().trim().max(160).optional(),
+});
+
+export type DispatchNowActionResult =
+  | { success: true; alreadyRequested?: boolean }
+  | { success: false; error: string };
 
 export type RecordReviewResult =
   | {
@@ -139,6 +154,42 @@ export async function undoMyReview(input: {
     return { success: true, restoredStatus: result.restoredStatus };
   } catch (error) {
     console.error("Failed to undo candidate review", error);
+    return { success: false, error: t("unableToRecordReview") };
+  }
+}
+
+/** Signal immediate interview-group dispatch for an approved candidate waiting in `george_reviewed`. */
+export async function dispatchNowReview(input: {
+  candidateId: string;
+  jobTitle?: string;
+}): Promise<DispatchNowActionResult> {
+  const t = await getTranslations("server.candidates.actions");
+  const parsed = dispatchNowSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: t("invalidReview") };
+  try {
+    const { organization: workspace, user } = await getWorkspaceContext();
+    await requireCandidatePermission("collab:write", parsed.data.candidateId);
+    const result = await dispatchCandidateNow({
+      workspaceId: workspace.id,
+      candidateId: parsed.data.candidateId,
+      actor: { name: user.name?.trim() || user.email, id: user.id },
+      jobTitle: parsed.data.jobTitle || undefined,
+      audit: { actorId: user.id },
+    });
+    if (!result.ok) {
+      return {
+        success: false,
+        error:
+          result.code === "candidate_not_found"
+            ? t("candidateNotFound")
+            : "当前候选人不处于「已通过·待派发」状态，无需立即派发。",
+      };
+    }
+    revalidatePath(`/dashboard/candidates/${parsed.data.candidateId}`);
+    revalidatePath("/dashboard/review");
+    return { success: true, alreadyRequested: result.alreadyRequested };
+  } catch (error) {
+    console.error("Failed to trigger immediate dispatch", error);
     return { success: false, error: t("unableToRecordReview") };
   }
 }

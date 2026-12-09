@@ -111,6 +111,47 @@ function isPendingStatus(status: ReviewStatus, holdUntil: Date | null, now: Date
   return status === "pushed" || status === "ai_reviewed" || isHoldExpired(status, holdUntil, now);
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const STREAM_CANDIDATE_COLUMNS = {
+  id: candidates.id,
+  firstName: candidates.firstName,
+  lastName: candidates.lastName,
+  headline: candidates.headline,
+  location: candidates.location,
+  email: candidates.email,
+  phone: candidates.phone,
+  summary: candidates.summary,
+  experienceEntries: candidates.experienceEntries,
+  reviewStatus: candidates.reviewStatus,
+  reviewStatusChangedAt: candidates.reviewStatusChangedAt,
+  reviewHoldUntil: candidates.reviewHoldUntil,
+  createdAt: candidates.createdAt,
+};
+
+async function fetchCandidateBucket(
+  workspaceId: string,
+  statuses: readonly ReviewStatus[],
+  limitNum: number,
+) {
+  return db
+    .select(STREAM_CANDIDATE_COLUMNS)
+    .from(candidates)
+    .where(
+      and(
+        eq(candidates.workspaceId, workspaceId),
+        isNull(candidates.deletedAt),
+        isNull(candidates.anonymizedAt),
+        inArray(candidates.reviewStatus, [...statuses]),
+      ),
+    )
+    .orderBy(
+      desc(sql`coalesce(${candidates.reviewStatusChangedAt}, ${candidates.createdAt})`),
+      candidates.id,
+    )
+    .limit(limitNum);
+}
+
 /**
  * Loads the People Shortlist & split-screen review stream directly from
  * `candidates.reviewStatus` (LEFT JOIN screenings / BOSS provenance / files /
@@ -131,45 +172,40 @@ export async function loadFastReviewStream(input: {
 }> {
   const now = new Date();
   const tab: FastReviewTab = input.tab ?? "pending_top";
+  const selectedId =
+    input.selectedCandidateId && UUID_RE.test(input.selectedCandidateId)
+      ? input.selectedCandidateId
+      : null;
 
-  const candidateRows = await db
-    .select({
-      id: candidates.id,
-      firstName: candidates.firstName,
-      lastName: candidates.lastName,
-      headline: candidates.headline,
-      location: candidates.location,
-      email: candidates.email,
-      phone: candidates.phone,
-      summary: candidates.summary,
-      experienceEntries: candidates.experienceEntries,
-      reviewStatus: candidates.reviewStatus,
-      reviewStatusChangedAt: candidates.reviewStatusChangedAt,
-      reviewHoldUntil: candidates.reviewHoldUntil,
-      createdAt: candidates.createdAt,
-    })
-    .from(candidates)
-    .where(
-      and(
-        eq(candidates.workspaceId, input.workspaceId),
-        isNull(candidates.deletedAt),
-        isNull(candidates.anonymizedAt),
-        inArray(candidates.reviewStatus, [
-          "pushed",
-          "ai_reviewed",
-          "george_reviewed",
-          "scheduling",
-          "interviewed",
-          "on_hold",
-          "rejected",
-        ]),
-      ),
-    )
-    .orderBy(
-      desc(sql`coalesce(${candidates.reviewStatusChangedAt}, ${candidates.createdAt})`),
-      candidates.id,
-    )
-    .limit(600);
+  // Query active pending/waiting buckets separately from high-volume historical queues
+  // so 800+ `ai_reviewed` / `rejected` rows never crowd out `pushed`, `on_hold`, or `george_reviewed`.
+  const [activeRows, aiReviewedRows, historyRows, explicitRows] = await Promise.all([
+    fetchCandidateBucket(input.workspaceId, ["pushed", "on_hold", "george_reviewed"], 1000),
+    fetchCandidateBucket(input.workspaceId, ["ai_reviewed"], 500),
+    fetchCandidateBucket(input.workspaceId, ["scheduling", "interviewed", "rejected"], 300),
+    selectedId
+      ? db
+          .select(STREAM_CANDIDATE_COLUMNS)
+          .from(candidates)
+          .where(
+            and(
+              eq(candidates.workspaceId, input.workspaceId),
+              eq(candidates.id, selectedId),
+              isNull(candidates.deletedAt),
+              isNull(candidates.anonymizedAt),
+            ),
+          )
+          .limit(1)
+      : Promise.resolve([]),
+  ]);
+
+  const rowById = new Map<string, (typeof activeRows)[number]>();
+  for (const row of [...activeRows, ...aiReviewedRows, ...historyRows, ...explicitRows]) {
+    if (!rowById.has(row.id)) {
+      rowById.set(row.id, row);
+    }
+  }
+  const candidateRows = [...rowById.values()];
 
   const ids = candidateRows.map((c) => c.id);
   if (ids.length === 0) {
@@ -362,7 +398,7 @@ export async function loadFastReviewStream(input: {
       (tab === "hold_expired" && holdExp) ||
       (tab === "pending_all" && pending) ||
       (tab === "reviewed" && isReviewed);
-    const isExplicitlySelected = input.selectedCandidateId === row.id;
+    const isExplicitlySelected = selectedId === row.id;
     if (!inTab && !isExplicitlySelected) continue;
 
     const criteria = Array.isArray(scr?.criteria)
@@ -450,7 +486,7 @@ export async function loadFastReviewStream(input: {
   const qNorm = (input.q ?? "").trim().toLowerCase();
   const filtered = enrichedAll
     .filter((item) => {
-      if (input.selectedCandidateId === item.candidateId) return true;
+      if (selectedId === item.candidateId) return true;
       if (input.role && input.role !== "all" && item.roleCategory !== input.role) return false;
       if (qNorm) {
         const hay = [item.name, item.jobTitle, item.location, item.screening?.reason, item.summary]
@@ -502,14 +538,14 @@ export async function loadFastReviewStream(input: {
   });
 
   let selectedEvents: ReviewStreamEvent[] = [];
-  if (input.selectedCandidateId) {
+  if (selectedId) {
     const evRows = await db
       .select()
       .from(candidateStatusEvents)
       .where(
         and(
           eq(candidateStatusEvents.workspaceId, input.workspaceId),
-          eq(candidateStatusEvents.candidateId, input.selectedCandidateId),
+          eq(candidateStatusEvents.candidateId, selectedId),
         ),
       )
       .orderBy(desc(candidateStatusEvents.occurredAt), desc(candidateStatusEvents.createdAt))

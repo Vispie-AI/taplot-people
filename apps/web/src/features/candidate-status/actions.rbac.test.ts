@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   getWorkspaceContext: vi.fn(),
   setCandidateStatus: vi.fn(),
   undoCandidateReview: vi.fn(),
+  dispatchCandidateNow: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 
@@ -23,9 +24,10 @@ vi.mock("./service", () => ({
   REVIEW_UNDO_WINDOW_MS: 5 * 60 * 1000,
   setCandidateStatus: mocks.setCandidateStatus,
   undoCandidateReview: mocks.undoCandidateReview,
+  dispatchCandidateNow: mocks.dispatchCandidateNow,
 }));
 
-import { recordMyReview, undoMyReview } from "./actions";
+import { dispatchNowReview, recordMyReview, undoMyReview } from "./actions";
 
 const CANDIDATE_ID = "6f0a1c3e-52a4-4f5e-9d0a-0f6f6d3f7a11";
 
@@ -133,5 +135,50 @@ describe("undoMyReview", () => {
     mocks.undoCandidateReview.mockResolvedValue({ ok: false, code: "undo_window_expired" });
     const result = await undoMyReview({ candidateId: CANDIDATE_ID });
     expect(result).toEqual({ success: false, error: "已超过 5 分钟撤回窗口。" });
+  });
+});
+
+describe("dispatchNowReview", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.unstubAllEnvs();
+    mocks.getWorkspaceContext.mockResolvedValue({
+      organization: { id: "ws-1" },
+      user: { id: "user-1", name: "Owner Reviewer", email: "owner@example.test" },
+    });
+    mocks.requireCandidatePermission.mockResolvedValue(undefined);
+    mocks.dispatchCandidateNow.mockResolvedValue({ ok: true, alreadyRequested: false });
+  });
+
+  it("checks permission and delegates to dispatchCandidateNow", async () => {
+    const result = await dispatchNowReview({ candidateId: CANDIDATE_ID, jobTitle: "Narrative Designer" });
+    expect(result).toEqual({ success: true, alreadyRequested: false });
+    expect(mocks.requireCandidatePermission).toHaveBeenCalledWith("collab:write", CANDIDATE_ID);
+    expect(mocks.dispatchCandidateNow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceId: "ws-1",
+        candidateId: CANDIDATE_ID,
+        jobTitle: "Narrative Designer",
+        actor: { name: "Owner Reviewer", id: "user-1" },
+      }),
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith(`/dashboard/candidates/${CANDIDATE_ID}`);
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/dashboard/review");
+  });
+
+  it("rejects malformed candidate id without touching database", async () => {
+    const result = await dispatchNowReview({ candidateId: "bad-id" });
+    expect(result).toEqual({ success: false, error: "invalidReview" });
+    expect(mocks.requireCandidatePermission).not.toHaveBeenCalled();
+    expect(mocks.dispatchCandidateNow).not.toHaveBeenCalled();
+  });
+
+  it("returns error when candidate is not awaiting dispatch", async () => {
+    mocks.dispatchCandidateNow.mockResolvedValue({ ok: false, code: "not_awaiting_dispatch" });
+    const result = await dispatchNowReview({ candidateId: CANDIDATE_ID });
+    expect(result).toEqual({
+      success: false,
+      error: "当前候选人不处于「已通过·待派发」状态，无需立即派发。",
+    });
   });
 });
