@@ -24,6 +24,7 @@ import { upsertAiScreenings } from "@/features/ai-screenings/service";
 import {
   CandidateStatusError,
   checkCandidatesBeforePush,
+  dispatchCandidateNow,
   getCandidateStatus,
   listCandidatesByStatus,
   recordCandidateStatusEvent,
@@ -559,6 +560,40 @@ describe.skipIf(!run)("candidate review status (database)", () => {
       const older = await screen(fresh, { screenedAt: "2026-11-21T01:00:00Z" });
       expect(older.skippedOlder).toBe(1);
       expect((await getCandidateStatus(viewer, fresh))!.events).toHaveLength(1);
+    });
+
+    it("records dispatch_now idempotently for george_reviewed advance candidates", async () => {
+      const target = await candidate({ firstName: "Dispatch", lastName: "Now" });
+      const nonReady = await candidate({ firstName: "Still", lastName: "Pushed" });
+      await record(nonReady, "pushed", ai);
+      await record(target, "george_reviewed", human, { verdict: "advance", reason: "Pass to interview" });
+
+      const denied = await dispatchCandidateNow({
+        workspaceId,
+        candidateId: nonReady,
+        actor: { name: "Owner", id: "ou_owner" },
+      });
+      expect(denied).toEqual({ ok: false, code: "not_awaiting_dispatch" });
+
+      const first = await dispatchCandidateNow({
+        workspaceId,
+        candidateId: target,
+        actor: { name: "Owner", id: "ou_owner" },
+      });
+      expect(first.ok).toBe(true);
+      if (first.ok) expect(first.alreadyRequested).toBe(false);
+
+      const second = await dispatchCandidateNow({
+        workspaceId,
+        candidateId: target,
+        actor: { name: "Owner", id: "ou_owner" },
+      });
+      expect(second.ok).toBe(true);
+      if (second.ok) expect(second.alreadyRequested).toBe(true);
+
+      const view = (await getCandidateStatus(viewer, target))!;
+      expect(view.status).toBe("george_reviewed");
+      expect(view.events[0]).toMatchObject({ action: "dispatch_now", verdict: "advance" });
     });
   });
 });

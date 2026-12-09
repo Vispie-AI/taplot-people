@@ -15,6 +15,7 @@ import {
   Play,
   RotateCcw,
   Search,
+  Send,
   ShieldCheck,
   Sparkles,
   X,
@@ -23,7 +24,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { recordMyReview, undoMyReview } from "@/features/candidate-status/actions";
+import { dispatchNowReview, recordMyReview, undoMyReview } from "@/features/candidate-status/actions";
 import { DocxViewer } from "@/features/candidates/DocxViewer";
 import { PdfViewer } from "@/features/candidates/PdfViewer";
 import type {
@@ -92,7 +93,7 @@ function screeningBadge(verdict: "strong" | "maybe" | "no" | undefined) {
   return null;
 }
 
-function statusPill(item: ReviewStreamItem) {
+function statusPill(item: ReviewStreamItem, dispatchedOverride = false) {
   if (item.status === "scheduling") {
     return <Badge className="bg-violet-100 text-violet-900 hover:bg-violet-100">约面中</Badge>;
   }
@@ -102,7 +103,12 @@ function statusPill(item: ReviewStreamItem) {
   if (item.status === "george_reviewed") {
     const v = item.lastHumanEvent?.verdict;
     if (v === "advance") {
-      return <Badge className="bg-emerald-100 text-emerald-900 hover:bg-emerald-100">已通过·待派发</Badge>;
+      const dispatchNow = dispatchedOverride || item.lastHumanEvent?.action === "dispatch_now";
+      return dispatchNow ? (
+        <Badge className="bg-emerald-100 text-emerald-900 hover:bg-emerald-100">已触发·立即派发</Badge>
+      ) : (
+        <Badge className="bg-emerald-100 text-emerald-900 hover:bg-emerald-100">已通过·待派发</Badge>
+      );
     }
     if (v === "reject") {
       return <Badge className="bg-rose-100 text-rose-900 hover:bg-rose-100">已否决</Badge>;
@@ -170,6 +176,7 @@ export function FastReviewWorkspace({
   const [searchInput, setSearchInput] = useState(initialQuery);
   const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId);
   const [handledIds, setHandledIds] = useState<Record<string, "advance" | "reject" | "hold">>({});
+  const [dispatchedIds, setDispatchedIds] = useState<Record<string, boolean>>({});
   const [undoBanner, setUndoBanner] = useState<UndoBanner | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [rejectOpen, setRejectOpen] = useState(false);
@@ -296,6 +303,31 @@ export function FastReviewWorkspace({
     });
   }, [undoBanner, openCandidate, router]);
 
+  const handleDispatchNow = useCallback(
+    (candidateId: string, candidateName: string, jobTitle?: string | null) => {
+      if (!canRecordReview) return;
+      setErrorMsg(null);
+      startTransition(async () => {
+        const result = await dispatchNowReview({
+          candidateId,
+          jobTitle: jobTitle ?? undefined,
+        });
+        if (!result.success) {
+          setErrorMsg(result.error);
+          return;
+        }
+        setDispatchedIds((prev) => ({ ...prev, [candidateId]: true }));
+        setUndoBanner((prev) =>
+          prev && prev.candidateId === candidateId
+            ? { ...prev, reason: "已触发立即派发（2 分钟内合卡发群 @Cissi）" }
+            : prev,
+        );
+        router.refresh();
+      });
+    },
+    [canRecordReview, router],
+  );
+
   // Keyboard shortcuts in split-screen mode: A advance, X reject, H hold, J next, K prev, Esc close popover.
   useEffect(() => {
     if (!activeItem || !canRecordReview) return;
@@ -403,24 +435,43 @@ export function FastReviewWorkspace({
                 已标「{verdictLabel(undoBanner.verdict)}」：<b>{undoBanner.candidateName}</b>
                 {undoBanner.reason ? `（理由：${undoBanner.reason}）` : ""}
                 {undoBanner.verdict === "advance"
-                  ? " · 5 分钟冷静期后将自动去重、按岗位合卡推进约面"
+                  ? dispatchedIds[undoBanner.candidateId]
+                    ? " · 已触发立即派发，2 分钟内合卡发面试群 @Cissi"
+                    : " · 5 分钟冷静期后将自动去重、按岗位合卡推进约面"
                   : undoBanner.verdict === "reject"
                     ? " · 已永久防重推（不发拒信），理由将进入晚间口径聚类"
                     : " · 静默期免打扰，到期自动浮回待审"}
               </span>
             </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-7 gap-1 border-emerald-400 bg-background px-2.5 text-xs"
-              disabled={pending}
-              onClick={handleUndo}
-              data-testid="fast-review-undo-button"
-            >
-              <RotateCcw className="size-3" />
-              立即撤回
-            </Button>
+            <div className="flex items-center gap-1.5">
+              {undoBanner.verdict === "advance" && !dispatchedIds[undoBanner.candidateId] ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-7 gap-1 bg-emerald-600 px-2.5 text-xs text-white hover:bg-emerald-700"
+                  disabled={pending}
+                  onClick={() => handleDispatchNow(undoBanner.candidateId, undoBanner.candidateName)}
+                  data-testid="fast-review-dispatch-now-banner"
+                >
+                  <Send className="size-3" />
+                  立即派发
+                </Button>
+              ) : null}
+              {!dispatchedIds[undoBanner.candidateId] ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 gap-1 border-emerald-400 bg-background px-2.5 text-xs"
+                  disabled={pending}
+                  onClick={handleUndo}
+                  data-testid="fast-review-undo-button"
+                >
+                  <RotateCcw className="size-3" />
+                  立即撤回
+                </Button>
+              ) : null}
+            </div>
           </div>
         ) : null}
 
@@ -439,7 +490,25 @@ export function FastReviewWorkspace({
               <div className="flex flex-wrap items-center gap-2">
                 {screeningBadge(activeItem.screening?.verdict)}
                 <h1 className="text-xl font-bold tracking-tight text-foreground">{activeItem.name}</h1>
-                {statusPill(activeItem)}
+                {statusPill(activeItem, Boolean(dispatchedIds[activeItem.candidateId]))}
+                {canRecordReview &&
+                activeItem.status === "george_reviewed" &&
+                activeItem.lastHumanEvent?.verdict === "advance" &&
+                activeItem.lastHumanEvent?.action !== "dispatch_now" &&
+                !dispatchedIds[activeItem.candidateId] ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={pending}
+                    onClick={() => handleDispatchNow(activeItem.candidateId, activeItem.name, activeItem.jobTitle)}
+                    className="h-7 gap-1 border-emerald-400 text-xs text-emerald-800 hover:bg-emerald-50"
+                    data-testid="fast-review-dispatch-now-header"
+                  >
+                    <Send className="size-3" />
+                    立即派发
+                  </Button>
+                ) : null}
               </div>
               <p className="text-sm font-medium text-foreground/90">
                 {activeItem.jobTitle ?? "未指定岗位"}
@@ -775,11 +844,29 @@ export function FastReviewWorkspace({
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs text-emerald-950">
           <span>
             刚刚标「{verdictLabel(undoBanner.verdict)}」：<b>{undoBanner.candidateName}</b>
+            {dispatchedIds[undoBanner.candidateId] ? " · 已触发立即派发" : ""}
           </span>
-          <Button type="button" size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={handleUndo}>
-            <RotateCcw className="size-3" />
-            立即撤回
-          </Button>
+          <div className="flex items-center gap-1.5">
+            {undoBanner.verdict === "advance" && !dispatchedIds[undoBanner.candidateId] ? (
+              <Button
+                type="button"
+                size="sm"
+                className="h-7 gap-1 bg-emerald-600 text-xs text-white hover:bg-emerald-700"
+                disabled={pending}
+                onClick={() => handleDispatchNow(undoBanner.candidateId, undoBanner.candidateName)}
+                data-testid="fast-review-dispatch-now-shortlist-banner"
+              >
+                <Send className="size-3" />
+                立即派发
+              </Button>
+            ) : null}
+            {!dispatchedIds[undoBanner.candidateId] ? (
+              <Button type="button" size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={handleUndo}>
+                <RotateCcw className="size-3" />
+                立即撤回
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
@@ -932,10 +1019,10 @@ export function FastReviewWorkspace({
                         <div className="flex flex-wrap items-center gap-1">
                           {localVerdict ? (
                             <Badge className="bg-emerald-100 text-emerald-900">
-                              刚标：{verdictLabel(localVerdict)}
+                              {dispatchedIds[item.candidateId] ? "已触发·立即派发" : `刚标：${verdictLabel(localVerdict)}`}
                             </Badge>
                           ) : (
-                            statusPill(item)
+                            statusPill(item, Boolean(dispatchedIds[item.candidateId]))
                           )}
                         </div>
                         {item.lastHumanEvent?.reason ? (
@@ -949,18 +1036,41 @@ export function FastReviewWorkspace({
                         ) : null}
                       </td>
                       <td className="px-3.5 py-3 text-right align-top">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="h-7 text-xs"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openCandidate(item.candidateId);
-                          }}
-                        >
-                          分屏审
-                        </Button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {canRecordReview &&
+                          item.status === "george_reviewed" &&
+                          item.lastHumanEvent?.verdict === "advance" &&
+                          item.lastHumanEvent?.action !== "dispatch_now" &&
+                          !dispatchedIds[item.candidateId] ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={pending}
+                              className="h-7 gap-1 border-emerald-400 text-xs text-emerald-800 hover:bg-emerald-50"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDispatchNow(item.candidateId, item.name, item.jobTitle);
+                              }}
+                              data-testid={`shortlist-dispatch-now-${item.candidateId}`}
+                            >
+                              <Send className="size-3" />
+                              立即派发
+                            </Button>
+                          ) : null}
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openCandidate(item.candidateId);
+                            }}
+                          >
+                            分屏审
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   );

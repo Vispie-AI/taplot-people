@@ -515,6 +515,73 @@ export async function undoCandidateReview(input: {
   };
 }
 
+export type DispatchNowResult =
+  | { ok: true; alreadyRequested?: boolean; event?: StatusEventView }
+  | { ok: false; code: "candidate_not_found" | "not_awaiting_dispatch" };
+
+/**
+ * Record an explicit human "dispatch now" signal on a candidate currently in
+ * `george_reviewed` with verdict `advance`, letting the downstream Lark handoff loop
+ * flush the interview group card immediately instead of waiting out the batch window.
+ */
+export async function dispatchCandidateNow(input: {
+  workspaceId: string;
+  candidateId: string;
+  actor: { name: string; id: string };
+  jobTitle?: string;
+  audit?: StatusWriteAudit;
+  now?: Date;
+}): Promise<DispatchNowResult> {
+  const now = input.now ?? new Date();
+  const [candidate] = await db
+    .select({
+      id: candidates.id,
+      status: candidates.reviewStatus,
+    })
+    .from(candidates)
+    .where(and(eq(candidates.id, input.candidateId), activeCandidate(input.workspaceId)))
+    .limit(1);
+  if (!candidate) return { ok: false, code: "candidate_not_found" };
+  if (asStatus(candidate.status) !== "george_reviewed") {
+    return { ok: false, code: "not_awaiting_dispatch" };
+  }
+
+  const [latestHuman] = await db
+    .select()
+    .from(candidateStatusEvents)
+    .where(
+      and(
+        eq(candidateStatusEvents.workspaceId, input.workspaceId),
+        eq(candidateStatusEvents.candidateId, input.candidateId),
+        eq(candidateStatusEvents.actorKind, "human"),
+      ),
+    )
+    .orderBy(desc(candidateStatusEvents.occurredAt), desc(candidateStatusEvents.createdAt))
+    .limit(1);
+
+  if (!latestHuman || latestHuman.verdict !== "advance") {
+    return { ok: false, code: "not_awaiting_dispatch" };
+  }
+  if (latestHuman.action === "dispatch_now") {
+    return { ok: true, alreadyRequested: true, event: eventView(latestHuman) };
+  }
+
+  const written = await setCandidateStatus({
+    workspaceId: input.workspaceId,
+    candidateId: input.candidateId,
+    status: "george_reviewed",
+    verdict: "advance",
+    actor: { kind: "human", name: input.actor.name, id: input.actor.id },
+    action: "dispatch_now",
+    reason: "手动点击立即派发",
+    jobTitle: input.jobTitle || latestHuman.jobTitle || undefined,
+    recordedBy: `dashboard:${input.actor.id}`,
+    audit: input.audit,
+    now,
+  });
+  return { ok: true, alreadyRequested: false, event: written.event };
+}
+
 export type BatchStatusResult = {
   results: Array<{
     index: number;
