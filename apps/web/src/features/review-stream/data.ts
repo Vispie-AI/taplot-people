@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   applications,
   candidateAiScreenings,
@@ -9,6 +9,7 @@ import {
   candidateStatusEvents,
   candidates,
   db,
+  interviews,
   jobs,
 } from "@harly/db";
 
@@ -103,18 +104,113 @@ export function classifyRoleCategory(jobTitle: string | null | undefined): strin
   return "其他";
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const HUMAN_OR_INTERVIEW_STATUSES: ReadonlySet<string> = new Set([
+  "george_reviewed",
+  "interviewer_reviewed",
+  "scheduling",
+  "interviewed",
+  "rejected",
+  "hired",
+  "hired_left",
+]);
+
+const INTERVIEW_OR_REVIEW_ACTIONS: ReadonlySet<string> = new Set([
+  "review",
+  "dispatch_now",
+  "interview_scheduling",
+  "interviewed",
+  "interview",
+  "scorecard",
+]);
+
+const STREAM_CANDIDATE_COLUMNS = {
+  id: candidates.id,
+  firstName: candidates.firstName,
+  lastName: candidates.lastName,
+  headline: candidates.headline,
+  location: candidates.location,
+  email: candidates.email,
+  phone: candidates.phone,
+  summary: candidates.summary,
+  experienceEntries: candidates.experienceEntries,
+  reviewStatus: candidates.reviewStatus,
+  reviewStatusChangedAt: candidates.reviewStatusChangedAt,
+  reviewHoldUntil: candidates.reviewHoldUntil,
+  createdAt: candidates.createdAt,
+};
+
 function asStatus(raw: string): ReviewStatus {
   return isReviewStatus(raw) ? raw : "received";
 }
 
-function isPendingStatus(status: ReviewStatus, holdUntil: Date | null, now: Date): boolean {
-  return status === "pushed" || status === "ai_reviewed" || isHoldExpired(status, holdUntil, now);
+/**
+ * Returns true when newest-first `candidate_status_events` contain an interview
+ * progression or un-reverted human review. A 5-minute `review_undo` cancels out
+ * one immediately preceding human `review` so restored candidates re-enter review.
+ */
+export function hasPriorHumanOrInterviewActivity(
+  events: ReadonlyArray<{ actorKind: string; toStatus: string; action: string }>,
+): boolean {
+  let pendingUndo = 0;
+  for (const ev of events) {
+    if (ev.action === "review_undo") {
+      pendingUndo++;
+      continue;
+    }
+    if (pendingUndo > 0 && ev.actorKind === "human" && ev.action === "review") {
+      pendingUndo--;
+      continue;
+    }
+    if (
+      ev.actorKind === "human" ||
+      HUMAN_OR_INTERVIEW_STATUSES.has(ev.toStatus) ||
+      INTERVIEW_OR_REVIEW_ACTIONS.has(ev.action)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isPendingShortlistStatus(
+  status: ReviewStatus,
+  hasInterview: boolean,
+  hasPriorEvent: boolean,
+): boolean {
+  return status === "pushed" && !hasInterview && !hasPriorEvent;
+}
+
+function fetchCandidateBucket(
+  workspaceId: string,
+  statuses: readonly ReviewStatus[],
+  limitNum: number,
+) {
+  return db
+    .select(STREAM_CANDIDATE_COLUMNS)
+    .from(candidates)
+    .where(
+      and(
+        eq(candidates.workspaceId, workspaceId),
+        isNull(candidates.deletedAt),
+        isNull(candidates.anonymizedAt),
+        inArray(candidates.reviewStatus, [...statuses]),
+      ),
+    )
+    .orderBy(
+      desc(sql`coalesce(${candidates.reviewStatusChangedAt}, ${candidates.createdAt})`),
+      candidates.id,
+    )
+    .limit(limitNum);
 }
 
 /**
  * Loads the People Shortlist & split-screen review stream directly from
  * `candidates.reviewStatus` (LEFT JOIN screenings / BOSS provenance / files /
- * applications), so BOSS resumes without an `applications` row are never dropped.
+ * applications / interviews / status events), so BOSS resumes without an
+ * `applications` row are never dropped and pending tabs only show pushed
+ * candidates with zero prior interviews or un-reverted human reviews.
  */
 export async function loadFastReviewStream(input: {
   workspaceId: string;
@@ -131,45 +227,44 @@ export async function loadFastReviewStream(input: {
 }> {
   const now = new Date();
   const tab: FastReviewTab = input.tab ?? "pending_top";
+  const selectedId =
+    input.selectedCandidateId && UUID_RE.test(input.selectedCandidateId)
+      ? input.selectedCandidateId
+      : null;
 
-  const candidateRows = await db
-    .select({
-      id: candidates.id,
-      firstName: candidates.firstName,
-      lastName: candidates.lastName,
-      headline: candidates.headline,
-      location: candidates.location,
-      email: candidates.email,
-      phone: candidates.phone,
-      summary: candidates.summary,
-      experienceEntries: candidates.experienceEntries,
-      reviewStatus: candidates.reviewStatus,
-      reviewStatusChangedAt: candidates.reviewStatusChangedAt,
-      reviewHoldUntil: candidates.reviewHoldUntil,
-      createdAt: candidates.createdAt,
-    })
-    .from(candidates)
-    .where(
-      and(
-        eq(candidates.workspaceId, input.workspaceId),
-        isNull(candidates.deletedAt),
-        isNull(candidates.anonymizedAt),
-        inArray(candidates.reviewStatus, [
-          "pushed",
-          "ai_reviewed",
-          "george_reviewed",
-          "scheduling",
-          "interviewed",
-          "on_hold",
-          "rejected",
-        ]),
-      ),
-    )
-    .orderBy(
-      desc(sql`coalesce(${candidates.reviewStatusChangedAt}, ${candidates.createdAt})`),
-      candidates.id,
-    )
-    .limit(600);
+  // Query active (`pushed`, `on_hold`) and reviewed/historical buckets separately
+  // and exclude `ai_reviewed` from bulk stream buckets so screening backlogs never
+  // crowd out pushed Top candidates or expired holds.
+  const [activeRows, historyRows, explicitRows] = await Promise.all([
+    fetchCandidateBucket(input.workspaceId, ["pushed", "on_hold"], 1000),
+    fetchCandidateBucket(
+      input.workspaceId,
+      ["george_reviewed", "interviewer_reviewed", "scheduling", "interviewed", "rejected"],
+      500,
+    ),
+    selectedId
+      ? db
+          .select(STREAM_CANDIDATE_COLUMNS)
+          .from(candidates)
+          .where(
+            and(
+              eq(candidates.workspaceId, input.workspaceId),
+              eq(candidates.id, selectedId),
+              isNull(candidates.deletedAt),
+              isNull(candidates.anonymizedAt),
+            ),
+          )
+          .limit(1)
+      : Promise.resolve([]),
+  ]);
+
+  const rowById = new Map<string, (typeof activeRows)[number]>();
+  for (const row of [...activeRows, ...historyRows, ...explicitRows]) {
+    if (!rowById.has(row.id)) {
+      rowById.set(row.id, row);
+    }
+  }
+  const candidateRows = [...rowById.values()];
 
   const ids = candidateRows.map((c) => c.id);
   if (ids.length === 0) {
@@ -189,6 +284,8 @@ export async function loadFastReviewStream(input: {
     fileRows,
     latestEvRows,
     latestHumanRows,
+    interviewRows,
+    priorActivityRows,
     syncedCompanyNames,
   ] =
     await Promise.all([
@@ -287,12 +384,55 @@ export async function loadFastReviewStream(input: {
           desc(candidateStatusEvents.occurredAt),
           desc(candidateStatusEvents.createdAt),
         ),
+      db
+        .select({
+          candidateId: interviews.candidateId,
+        })
+        .from(interviews)
+        .where(
+          and(
+            eq(interviews.workspaceId, input.workspaceId),
+            inArray(interviews.candidateId, ids),
+          ),
+        ),
+      db
+        .select({
+          candidateId: candidateStatusEvents.candidateId,
+          actorKind: candidateStatusEvents.actorKind,
+          toStatus: candidateStatusEvents.toStatus,
+          action: candidateStatusEvents.action,
+        })
+        .from(candidateStatusEvents)
+        .where(
+          and(
+            eq(candidateStatusEvents.workspaceId, input.workspaceId),
+            inArray(candidateStatusEvents.candidateId, ids),
+            or(
+              eq(candidateStatusEvents.actorKind, "human"),
+              eq(candidateStatusEvents.action, "review_undo"),
+              inArray(candidateStatusEvents.toStatus, [...HUMAN_OR_INTERVIEW_STATUSES]),
+              inArray(candidateStatusEvents.action, [...INTERVIEW_OR_REVIEW_ACTIONS]),
+            ),
+          ),
+        )
+        .orderBy(
+          candidateStatusEvents.candidateId,
+          desc(candidateStatusEvents.occurredAt),
+          desc(candidateStatusEvents.createdAt),
+        ),
       listSyncedCompanyNames(input.workspaceId),
     ]);
 
   const screeningById = new Map(screeningRows.map((s) => [s.candidateId, s]));
   const provById = new Map(provRows.map((p) => [p.candidateId, p]));
   const appJobById = new Map(appRows.map((a) => [a.candidateId, a.jobTitle]));
+  const interviewCandidateIds = new Set(interviewRows.map((r) => r.candidateId));
+  const priorActivityById = new Map<string, typeof priorActivityRows>();
+  for (const ev of priorActivityRows) {
+    const list = priorActivityById.get(ev.candidateId) ?? [];
+    list.push(ev);
+    priorActivityById.set(ev.candidateId, list);
+  }
   const filesById = new Map<string, typeof fileRows>();
   for (const f of fileRows) {
     const list = filesById.get(f.candidateId) ?? [];
@@ -330,7 +470,9 @@ export async function loadFastReviewStream(input: {
   for (const row of candidateRows) {
     const status = asStatus(row.reviewStatus);
     const holdExp = isHoldExpired(status, row.reviewHoldUntil, now);
-    const pending = isPendingStatus(status, row.reviewHoldUntil, now);
+    const hasInterview = interviewCandidateIds.has(row.id);
+    const hasPriorActivity = hasPriorHumanOrInterviewActivity(priorActivityById.get(row.id) ?? []);
+    const pending = isPendingShortlistStatus(status, hasInterview, hasPriorActivity);
     const scr = screeningById.get(row.id);
     const verdict = scr?.verdict === "strong" || scr?.verdict === "maybe" || scr?.verdict === "no" ? scr.verdict : null;
     const prov = provById.get(row.id);
@@ -346,9 +488,14 @@ export async function loadFastReviewStream(input: {
       row.headline ||
       null;
 
-    const isTop = pending && (verdict === "strong" || (status === "pushed" && verdict !== "maybe" && verdict !== "no"));
+    const isTop = pending && (verdict === "strong" || (verdict !== "maybe" && verdict !== "no"));
     const isMaybe = pending && verdict === "maybe";
-    const isReviewed = !pending;
+    const isReviewed =
+      !pending &&
+      !holdExp &&
+      status !== "ai_reviewed" &&
+      status !== "received" &&
+      status !== "stale";
 
     if (isTop) counts.pending_top++;
     if (isMaybe) counts.pending_maybe++;
@@ -362,7 +509,7 @@ export async function loadFastReviewStream(input: {
       (tab === "hold_expired" && holdExp) ||
       (tab === "pending_all" && pending) ||
       (tab === "reviewed" && isReviewed);
-    const isExplicitlySelected = input.selectedCandidateId === row.id;
+    const isExplicitlySelected = selectedId === row.id;
     if (!inTab && !isExplicitlySelected) continue;
 
     const criteria = Array.isArray(scr?.criteria)
@@ -450,7 +597,7 @@ export async function loadFastReviewStream(input: {
   const qNorm = (input.q ?? "").trim().toLowerCase();
   const filtered = enrichedAll
     .filter((item) => {
-      if (input.selectedCandidateId === item.candidateId) return true;
+      if (selectedId === item.candidateId) return true;
       if (input.role && input.role !== "all" && item.roleCategory !== input.role) return false;
       if (qNorm) {
         const hay = [item.name, item.jobTitle, item.location, item.screening?.reason, item.summary]
@@ -502,14 +649,14 @@ export async function loadFastReviewStream(input: {
   });
 
   let selectedEvents: ReviewStreamEvent[] = [];
-  if (input.selectedCandidateId) {
+  if (selectedId) {
     const evRows = await db
       .select()
       .from(candidateStatusEvents)
       .where(
         and(
           eq(candidateStatusEvents.workspaceId, input.workspaceId),
-          eq(candidateStatusEvents.candidateId, input.selectedCandidateId),
+          eq(candidateStatusEvents.candidateId, selectedId),
         ),
       )
       .orderBy(desc(candidateStatusEvents.occurredAt), desc(candidateStatusEvents.createdAt))
