@@ -2,6 +2,8 @@
 
 import { useEffect, useState, type RefObject } from "react";
 
+import { getPdfDocumentOptions } from "@/lib/pdfjs-client";
+
 
 
 export type PdfPage = { number: number; width: number; height: number; rotation: number };
@@ -48,7 +50,7 @@ export function usePdfPageRenderer(
         pdfjs.GlobalWorkerOptions.workerSrc = !workerBase || workerBase.startsWith("file:")
           ? "/api/pdfjs/pdf.worker.min.mjs"
           : new URL("pdfjs-dist/build/pdf.worker.min.mjs", workerBase).toString();
-        const loadingTask = pdfjs.getDocument({ url: fileUrl });
+        const loadingTask = pdfjs.getDocument(getPdfDocumentOptions(fileUrl));
         disposeTask = createPdfTaskDisposer(loadingTask);
         const pdf = await loadingTask.promise;
         const next: PdfPage[] = [];
@@ -88,7 +90,7 @@ export function usePdfPageRenderer(
         pdfjs.GlobalWorkerOptions.workerSrc = !workerBase || workerBase.startsWith("file:")
           ? "/api/pdfjs/pdf.worker.min.mjs"
           : new URL("pdfjs-dist/build/pdf.worker.min.mjs", workerBase).toString();
-        const loadingTask = pdfjs.getDocument({ url: fileUrl });
+        const loadingTask = pdfjs.getDocument(getPdfDocumentOptions(fileUrl));
         disposeTask = createPdfTaskDisposer(loadingTask);
         const pdf = await loadingTask.promise;
         for (const pageInfo of pages) {

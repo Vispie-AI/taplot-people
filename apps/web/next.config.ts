@@ -24,6 +24,22 @@ const nextConfig: NextConfig = {
     "/api/pdfjs/*": [
       "./node_modules/pdfjs-dist/build/pdf.min.mjs",
       "./node_modules/pdfjs-dist/build/pdf.worker.min.mjs",
+      "./node_modules/pdfjs-dist/cmaps/*.bcmap",
+      "./node_modules/pdfjs-dist/standard_fonts/*.pfb",
+      "./node_modules/pdfjs-dist/standard_fonts/*.ttf",
+      "./node_modules/pdfjs-dist/wasm/*.wasm",
+      "./node_modules/pdfjs-dist/wasm/*.js",
+      "./node_modules/pdfjs-dist/iccs/*.icc",
+    ],
+    "/api/pdfjs/[...asset]": [
+      "./node_modules/pdfjs-dist/build/pdf.min.mjs",
+      "./node_modules/pdfjs-dist/build/pdf.worker.min.mjs",
+      "./node_modules/pdfjs-dist/cmaps/*.bcmap",
+      "./node_modules/pdfjs-dist/standard_fonts/*.pfb",
+      "./node_modules/pdfjs-dist/standard_fonts/*.ttf",
+      "./node_modules/pdfjs-dist/wasm/*.wasm",
+      "./node_modules/pdfjs-dist/wasm/*.js",
+      "./node_modules/pdfjs-dist/iccs/*.icc",
     ],
   },
   // These controls make the standalone production build deterministic and
