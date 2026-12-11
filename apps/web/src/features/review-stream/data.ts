@@ -16,6 +16,13 @@ import { isReviewStatus, statusLabel, type ReviewStatus } from "@/features/candi
 import { isHoldExpired } from "@/features/candidate-status/rules";
 import { extractCandidateEntities } from "@/features/project-intel/extract";
 import { getCachedIntelForKeys, listSyncedCompanyNames } from "@/features/project-intel/service";
+import { classifyRoleCategory } from "@/features/reject-suggestions/rules";
+import {
+  getCachedRejectSuggestionsMap,
+  loadRecentHumanRejectHistory,
+  resolveCandidateSuggestionBundle,
+} from "@/features/reject-suggestions/service";
+import type { RejectSuggestionBundle } from "@/features/reject-suggestions/types";
 import type { ExtractedEntity, ProjectIntelResult } from "@/features/project-intel/types";
 
 export type FastReviewTab =
@@ -78,30 +85,14 @@ export type ReviewStreamItem = {
   files: ReviewStreamFile[];
   entities: ExtractedEntity[];
   initialIntel: Record<string, ProjectIntelResult>;
+  rejectSuggestions: RejectSuggestionBundle;
 };
 
 export type FastReviewCounts = Record<FastReviewTab, number>;
 
 const PLACEHOLDER_EMAIL = /@boss\.invalid$/i;
 
-const ROLE_PATTERNS: Array<[string, RegExp]> = [
-  ["研发", /Agent\s*工程师|Agent Engineer|全栈|算法|Engineer|服务端|后端|自动化工程师|研发|ML/i],
-  ["剪辑", /剪辑|素材|Clipping|视频生成|抽卡/i],
-  ["投放", /投放|媒介|Paid User Acquisition|广告优化|买量|商业化策略/i],
-  ["短剧编导", /编导|导演/i],
-  ["制片", /制片/i],
-  ["游戏策划", /策划|游戏设计|Game Design|独立游戏|玩法|Interactive Game/i],
-  ["编剧", /编剧|Narrative|Story Creator|叙事内容|Interactive Story|Storytelling/i],
-];
-
-export function classifyRoleCategory(jobTitle: string | null | undefined): string {
-  const text = (jobTitle ?? "").trim();
-  if (!text) return "其他";
-  for (const [label, re] of ROLE_PATTERNS) {
-    if (re.test(text)) return label;
-  }
-  return "其他";
-}
+export { classifyRoleCategory };
 
 function asStatus(raw: string): ReviewStatus {
   return isReviewStatus(raw) ? raw : "received";
@@ -200,6 +191,8 @@ export async function loadFastReviewStream(input: {
           criteria: candidateAiScreenings.criteria,
           sourceJobId: candidateAiScreenings.sourceJobId,
           jobTitle: jobs.title,
+          jobLocation: jobs.location,
+          workplaceType: jobs.workplaceType,
           model: candidateAiScreenings.model,
           screenedAt: candidateAiScreenings.screenedAt,
         })
@@ -229,6 +222,8 @@ export async function loadFastReviewStream(input: {
         .selectDistinctOn([applications.candidateId], {
           candidateId: applications.candidateId,
           jobTitle: jobs.title,
+          jobLocation: jobs.location,
+          workplaceType: jobs.workplaceType,
         })
         .from(applications)
         .innerJoin(jobs, eq(jobs.id, applications.jobId))
@@ -292,6 +287,7 @@ export async function loadFastReviewStream(input: {
 
   const screeningById = new Map(screeningRows.map((s) => [s.candidateId, s]));
   const provById = new Map(provRows.map((p) => [p.candidateId, p]));
+  const appRowById = new Map(appRows.map((a) => [a.candidateId, a]));
   const appJobById = new Map(appRows.map((a) => [a.candidateId, a.jobTitle]));
   const filesById = new Map<string, typeof fileRows>();
   for (const f of fileRows) {
@@ -324,7 +320,11 @@ export async function loadFastReviewStream(input: {
     reviewed: 0,
   };
 
-  type Enriched = Omit<ReviewStreamItem, "initialIntel"> & { _priority: number };
+  type Enriched = Omit<ReviewStreamItem, "initialIntel" | "rejectSuggestions"> & {
+    _priority: number;
+    _jobLocation: string | null;
+    _workplaceType: string | null;
+  };
   const enrichedAll: Enriched[] = [];
 
   for (const row of candidateRows) {
@@ -435,6 +435,8 @@ export async function loadFastReviewStream(input: {
       })),
       entities,
       _priority: priority,
+      _jobLocation: scr?.jobLocation ?? appRowById.get(row.id)?.jobLocation ?? null,
+      _workplaceType: scr?.workplaceType ?? appRowById.get(row.id)?.workplaceType ?? null,
     });
   }
 
@@ -463,9 +465,14 @@ export async function loadFastReviewStream(input: {
     })
     .slice(0, 150);
 
-  // Batch-read pre-fetched cached intel for visible items (single SQL query).
+  // Batch-read pre-fetched cached intel and per-candidate reject suggestions (3 fast queries total).
   const allKeys = [...new Set(filtered.slice(0, 40).flatMap((i) => i.entities.map((e) => e.normalizedKey)))];
-  const cachedMap = await getCachedIntelForKeys(input.workspaceId, allKeys);
+  const filteredIds = filtered.map((i) => i.candidateId);
+  const [cachedMap, rejectCachedMap, rejectHistoryData] = await Promise.all([
+    getCachedIntelForKeys(input.workspaceId, allKeys),
+    getCachedRejectSuggestionsMap(input.workspaceId, filteredIds),
+    loadRecentHumanRejectHistory(input.workspaceId),
+  ]);
 
   const items: ReviewStreamItem[] = filtered.map((item) => {
     const initialIntel: Record<string, ProjectIntelResult> = {};
@@ -474,6 +481,24 @@ export async function loadFastReviewStream(input: {
         initialIntel[ent.normalizedKey] = cachedMap[ent.normalizedKey]!;
       }
     }
+    const rejectSuggestions = resolveCandidateSuggestionBundle({
+      cached: rejectCachedMap.get(item.candidateId),
+      candidate: {
+        roleCategory: item.roleCategory,
+        jobTitle: item.jobTitle,
+        jobLocation: item._jobLocation,
+        workplaceType: item._workplaceType,
+        candidateLocation: item.location,
+        headline: item.headline,
+        summary: item.summary,
+        aiVerdict: item.screening?.verdict ?? null,
+        aiReason: item.screening?.reason ?? null,
+        aiCriteria: item.screening?.criteria ?? null,
+      },
+      roleHistory: rejectHistoryData.roleHistory,
+      liveByRole: rejectHistoryData.liveByRole,
+      now,
+    });
     return {
       candidateId: item.candidateId,
       name: item.name,
@@ -498,6 +523,7 @@ export async function loadFastReviewStream(input: {
       files: item.files,
       entities: item.entities,
       initialIntel,
+      rejectSuggestions,
     };
   });
 

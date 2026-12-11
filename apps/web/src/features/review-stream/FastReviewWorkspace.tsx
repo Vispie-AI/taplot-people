@@ -26,6 +26,10 @@ import { Input } from "@/components/ui/input";
 import { recordMyReview, undoMyReview } from "@/features/candidate-status/actions";
 import { DocxViewer } from "@/features/candidates/DocxViewer";
 import { PdfViewer } from "@/features/candidates/PdfViewer";
+import {
+  prependSessionRejectsToBundle,
+  type LiveRoleRejectItem,
+} from "@/features/reject-suggestions/rules";
 import type {
   FastReviewCounts,
   FastReviewTab,
@@ -33,15 +37,6 @@ import type {
   ReviewStreamItem,
 } from "./data";
 import { ProjectIntelPanel } from "./ProjectIntelPanel";
-
-const QUICK_REJECT_TAGS = [
-  "PC/主机重度游戏暂时不看",
-  "未上线游戏无玩家数据",
-  "薪资预期超预算",
-  "地点不合适/不愿线下",
-  "非游戏/方向偏了",
-  "经历较浅/偏外包",
-] as const;
 
 const TABS: Array<{ id: FastReviewTab; label: string }> = [
   { id: "pending_top", label: "待审 · 强推/推" },
@@ -174,6 +169,9 @@ export function FastReviewWorkspace({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
+  const [liveRoleRejects, setLiveRoleRejects] = useState<
+    Record<string, LiveRoleRejectItem[]>
+  >({});
   const [holdOpen, setHoldOpen] = useState(false);
   const [holdDays, setHoldDays] = useState(30);
   const [holdReason, setHoldReason] = useState("");
@@ -213,6 +211,15 @@ export function FastReviewWorkspace({
     [items, selectedId],
   );
   const activeItem = activeIndex >= 0 ? items[activeIndex]! : null;
+  const activeRejectBundle = useMemo(() => {
+    if (!activeItem) return null;
+    const sessionExtras = liveRoleRejects[activeItem.roleCategory] ?? [];
+    if (sessionExtras.length === 0) return activeItem.rejectSuggestions;
+    return prependSessionRejectsToBundle(
+      activeItem.rejectSuggestions,
+      sessionExtras,
+    );
+  }, [activeItem, liveRoleRejects]);
   const prevItem = activeIndex > 0 ? items[activeIndex - 1]! : null;
   const nextItem = activeIndex >= 0 && activeIndex < items.length - 1 ? items[activeIndex + 1]! : null;
 
@@ -250,6 +257,16 @@ export function FastReviewWorkspace({
           return;
         }
         setHandledIds((prev) => ({ ...prev, [target.candidateId]: verdict }));
+        const trimmedReject = reason?.trim();
+        if (verdict === "reject" && trimmedReject) {
+          setLiveRoleRejects((prev) => ({
+            ...prev,
+            [target.roleCategory]: [
+              { reason: trimmedReject, occurredAt: new Date().toISOString() },
+              ...(prev[target.roleCategory] ?? []),
+            ],
+          }));
+        }
         setUndoBanner({
           candidateId: target.candidateId,
           candidateName: target.name,
@@ -606,23 +623,47 @@ export function FastReviewWorkspace({
           >
             {/* Inline Quick Rejection Panel */}
             {rejectOpen ? (
-              <div className="space-y-2 rounded-lg border border-rose-200 bg-rose-50/50 p-3 dark:border-rose-900/60 dark:bg-rose-950/20">
-                <div className="flex items-center justify-between text-xs font-semibold text-rose-900 dark:text-rose-200">
+              <div
+                className="space-y-2 rounded-lg border border-rose-200 bg-rose-50/50 p-3 dark:border-rose-900/60 dark:bg-rose-950/20"
+                data-testid="quick-reject-panel"
+                data-reject-source={activeRejectBundle?.source ?? "role_fallback"}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-rose-900 dark:text-rose-200">
                   <span>选择或输入否决理由（将自动进入晚间筛选口径聚类，绝不发拒信给候选人）</span>
-                  <button type="button" onClick={() => setRejectOpen(false)} className="text-muted-foreground hover:text-foreground">
-                    <X className="size-3.5" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {activeRejectBundle ? (
+                      <Badge
+                        variant="outline"
+                        className="h-5 gap-1 border-rose-300/80 bg-background/80 px-2 text-[10px] font-medium text-rose-800 dark:border-rose-800 dark:text-rose-200"
+                        data-testid="quick-reject-source-badge"
+                      >
+                        <Sparkles className="size-2.5" />
+                        {activeRejectBundle.source === "ai_cache_plus_live"
+                          ? "AI 定制 · 含本轮新口径"
+                          : activeRejectBundle.source === "ai_cache"
+                            ? "AI 按人定制"
+                            : `${activeRejectBundle.roleCategory}口径兜底`}
+                      </Badge>
+                    ) : null}
+                    <button type="button" onClick={() => setRejectOpen(false)} className="text-muted-foreground hover:text-foreground">
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {QUICK_REJECT_TAGS.map((tag) => (
+                <div className="flex flex-wrap gap-1.5" data-testid="quick-reject-chips">
+                  {(activeRejectBundle?.chips ?? []).map((chip) => (
                     <button
-                      key={tag}
+                      key={chip.label}
                       type="button"
                       disabled={pending}
-                      onClick={() => submitVerdict("reject", tag)}
+                      title={chip.rationale}
+                      data-testid="quick-reject-chip"
+                      data-chip-origin={chip.origin}
+                      onClick={() => submitVerdict("reject", chip.label)}
                       className="rounded-full border border-rose-300 bg-background px-2.5 py-1 text-xs font-medium text-rose-900 transition hover:bg-rose-100 dark:border-rose-800 dark:text-rose-200"
                     >
-                      {tag}
+                      {chip.origin === "history" ? "↺ " : ""}
+                      {chip.label}
                     </button>
                   ))}
                 </div>
