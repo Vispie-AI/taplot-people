@@ -11,6 +11,7 @@ import { Download, Loader2, Maximize2, Minus, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
+import { getPdfDocumentOptions } from "@/lib/pdfjs-client";
 import { cn } from "@/lib/utils";
 
 type PdfViewerProps = {
@@ -79,7 +80,7 @@ export function PdfViewer({
           workerConfigured = true;
         }
 
-        const pdf = await pdfjs.getDocument({ url: fileUrl }).promise;
+        const pdf = await pdfjs.getDocument(getPdfDocumentOptions(fileUrl)).promise;
         if (cancelled) {
           void (pdf as { destroy?: () => void }).destroy?.();
           return;
