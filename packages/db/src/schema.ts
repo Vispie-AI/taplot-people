@@ -6901,3 +6901,56 @@ export const projectIntelCache = pgTable(
     ),
   ],
 );
+
+export type CandidateRejectSuggestionItem = {
+  label: string;
+  rationale: string;
+  category?: string;
+};
+
+/**
+ * AI-generated, per-candidate rejection reason quick-chips shown in
+ * `/dashboard/review`. Populated asynchronously by the subscription-pool
+ * worker and refreshed incrementally when resume, AI screen, job rubric,
+ * or same-role human rejection history changes.
+ */
+export const candidateRejectSuggestions = pgTable(
+  "candidate_reject_suggestions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidates.id, { onDelete: "cascade" }),
+    roleCategory: text("role_category").notNull().default("其他"),
+    jobTitle: text("job_title"),
+    reasons: jsonb("reasons")
+      .$type<CandidateRejectSuggestionItem[]>()
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    contextHash: text("context_hash").notNull(),
+    model: text("model"),
+    generatedAt: timestamp("generated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    ...timestamps(),
+  },
+  (table) => [
+    uniqueIndex("candidate_reject_suggestions_workspace_candidate_idx").on(
+      table.workspaceId,
+      table.candidateId,
+    ),
+    index("candidate_reject_suggestions_workspace_expires_idx").on(
+      table.workspaceId,
+      table.expiresAt,
+    ),
+    index("candidate_reject_suggestions_workspace_role_idx").on(
+      table.workspaceId,
+      table.roleCategory,
+      table.generatedAt,
+    ),
+  ],
+);
