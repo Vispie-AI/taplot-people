@@ -9,7 +9,13 @@ import { requireCandidatePermission } from "@/features/workspaces/permissions-se
 
 import { CandidateStatusError, REVIEW_UNDO_WINDOW_MS, setCandidateStatus, undoCandidateReview } from "./service";
 import type { ReviewStatus } from "./input";
-import { REVIEW_VERDICTS, parseReviewOwnerEmails, reviewRequestFor } from "./review-mapping";
+import {
+  REVIEW_VERDICTS,
+  isReviewOwnerEmail,
+  parseReviewOwnerEmails,
+  resolveReviewActorName,
+  reviewRequestFor,
+} from "./review-mapping";
 
 const reviewSchema = z.object({
   candidateId: z.uuid(),
@@ -60,10 +66,18 @@ export async function recordMyReview(input: {
     await requireCandidatePermission("collab:write", parsed.data.candidateId);
 
     const now = new Date();
+    const ownerEmails = parseReviewOwnerEmails(process.env.HARLY_REVIEW_OWNER_EMAILS);
+    const isOwner = isReviewOwnerEmail(user.email, ownerEmails);
+    const actorName = resolveReviewActorName({
+      userName: user.name,
+      userEmail: user.email,
+      isOwner,
+      ownerDisplayName: process.env.HARLY_REVIEW_OWNER_NAME,
+    });
     const request = reviewRequestFor({
       verdict: parsed.data.verdict,
       userEmail: user.email,
-      ownerEmails: parseReviewOwnerEmails(process.env.HARLY_REVIEW_OWNER_EMAILS),
+      ownerEmails,
       now,
       holdDays: parsed.data.holdDays,
     });
@@ -73,7 +87,7 @@ export async function recordMyReview(input: {
       status: request.status,
       verdict: request.verdict,
       holdUntil: request.holdUntil,
-      actor: { kind: "human", name: user.name?.trim() || user.email, id: user.id },
+      actor: { kind: "human", name: actorName, id: user.id },
       action: "review",
       reason: parsed.data.reason || undefined,
       jobTitle: parsed.data.jobTitle || undefined,
@@ -116,12 +130,18 @@ export async function undoMyReview(input: {
     const { organization: workspace, user } = await getWorkspaceContext();
     await requireCandidatePermission("collab:write", parsed.data.candidateId);
     const ownerEmails = parseReviewOwnerEmails(process.env.HARLY_REVIEW_OWNER_EMAILS);
-    const isOwner = ownerEmails.has(user.email.trim().toLowerCase());
+    const isOwner = isReviewOwnerEmail(user.email, ownerEmails);
+    const actorName = resolveReviewActorName({
+      userName: user.name,
+      userEmail: user.email,
+      isOwner,
+      ownerDisplayName: process.env.HARLY_REVIEW_OWNER_NAME,
+    });
     const result = await undoCandidateReview({
       workspaceId: workspace.id,
       candidateId: parsed.data.candidateId,
       eventId: parsed.data.eventId,
-      actor: { name: user.name?.trim() || user.email, id: user.id, isOwner },
+      actor: { name: actorName, id: user.id, isOwner },
       audit: { actorId: user.id },
     });
     if (!result.ok) {

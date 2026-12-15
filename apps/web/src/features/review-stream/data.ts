@@ -149,6 +149,7 @@ export async function loadFastReviewStream(input: {
           "pushed",
           "ai_reviewed",
           "george_reviewed",
+          "interviewer_reviewed",
           "scheduling",
           "interviewed",
           "on_hold",

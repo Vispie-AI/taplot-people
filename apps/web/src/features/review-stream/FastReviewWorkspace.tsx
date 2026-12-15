@@ -50,6 +50,7 @@ type UndoBanner = {
   candidateId: string;
   candidateName: string;
   verdict: "advance" | "reject" | "hold";
+  status?: string;
   eventId?: string;
   canUndoUntil?: string;
   reason?: string;
@@ -103,6 +104,16 @@ function statusPill(item: ReviewStreamItem) {
       return <Badge className="bg-rose-100 text-rose-900 hover:bg-rose-100">已否决</Badge>;
     }
     return <Badge className="bg-emerald-100 text-emerald-900 hover:bg-emerald-100">负责人看过</Badge>;
+  }
+  if (item.status === "interviewer_reviewed") {
+    const v = item.lastHumanEvent?.verdict;
+    if (v === "advance") {
+      return <Badge className="bg-teal-100 text-teal-900 hover:bg-teal-100">面试官通过</Badge>;
+    }
+    if (v === "reject") {
+      return <Badge className="bg-rose-100 text-rose-900 hover:bg-rose-100">面试官否决</Badge>;
+    }
+    return <Badge className="bg-teal-100 text-teal-900 hover:bg-teal-100">面试官看过</Badge>;
   }
   if (item.status === "on_hold") {
     return (
@@ -271,6 +282,7 @@ export function FastReviewWorkspace({
           candidateId: target.candidateId,
           candidateName: target.name,
           verdict,
+          status: result.status,
           eventId: result.eventId,
           canUndoUntil: result.canUndoUntil,
           reason: reason?.trim() || undefined,
@@ -420,9 +432,13 @@ export function FastReviewWorkspace({
                 已标「{verdictLabel(undoBanner.verdict)}」：<b>{undoBanner.candidateName}</b>
                 {undoBanner.reason ? `（理由：${undoBanner.reason}）` : ""}
                 {undoBanner.verdict === "advance"
-                  ? " · 5 分钟冷静期后将自动去重、按岗位合卡推进约面"
+                  ? undoBanner.status === "interviewer_reviewed"
+                    ? " · 已按面试官意见记录（未触发负责人自动派发，如需自动推群请联系管理员核对 HARLY_REVIEW_OWNER_EMAILS）"
+                    : " · 5 分钟冷静期后将自动去重、按岗位合卡推进约面"
                   : undoBanner.verdict === "reject"
-                    ? " · 已永久防重推（不发拒信），理由将进入晚间口径聚类"
+                    ? undoBanner.status === "interviewer_reviewed"
+                      ? " · 已按面试官意见防重推（不发拒信）"
+                      : " · 已永久防重推（不发拒信），理由将进入晚间口径聚类"
                     : " · 静默期免打扰，到期自动浮回待审"}
               </span>
             </div>

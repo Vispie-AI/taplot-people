@@ -14,14 +14,39 @@ export type ReviewVerdict = (typeof REVIEW_VERDICTS)[number];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** `HARLY_REVIEW_OWNER_EMAILS`: comma-separated, case-insensitive. */
+/** `HARLY_REVIEW_OWNER_EMAILS`: comma-, semicolon-, or whitespace-separated, case-insensitive. */
 export function parseReviewOwnerEmails(raw: string | undefined | null): Set<string> {
   return new Set(
     (raw ?? "")
-      .split(",")
-      .map((email) => email.trim().toLowerCase())
+      .split(/[,;\s]+/)
+      .map((email) => email.trim().replace(/^["']|["']$/g, "").toLowerCase())
       .filter(Boolean),
   );
+}
+
+export function isReviewOwnerEmail(userEmail: string, ownerEmails: ReadonlySet<string>): boolean {
+  const normalized = userEmail.trim().toLowerCase();
+  return normalized.length > 0 && ownerEmails.has(normalized);
+}
+
+/**
+ * Resolves the display name stored on candidate status events for a dashboard
+ * review action. When the signed-in user matches `HARLY_REVIEW_OWNER_EMAILS`
+ * and `HARLY_REVIEW_OWNER_NAME` is configured, uses that canonical owner name
+ * so reviews recorded via secondary/alias admin accounts are attributed to the
+ * owner rather than a generic username such as `admin`.
+ */
+export function resolveReviewActorName(input: {
+  userName?: string | null;
+  userEmail: string;
+  isOwner: boolean;
+  ownerDisplayName?: string | null;
+}): string {
+  if (input.isOwner) {
+    const configured = input.ownerDisplayName?.trim();
+    if (configured) return configured;
+  }
+  return input.userName?.trim() || input.userEmail.trim();
 }
 
 export type ReviewRequest = {
@@ -49,6 +74,6 @@ export function reviewRequestFor(input: {
       holdUntil: new Date(input.now.getTime() + days * DAY_MS),
     };
   }
-  const isOwner = input.ownerEmails.has(input.userEmail.trim().toLowerCase());
+  const isOwner = isReviewOwnerEmail(input.userEmail, input.ownerEmails);
   return { status: isOwner ? "george_reviewed" : "interviewer_reviewed", verdict: input.verdict };
 }
