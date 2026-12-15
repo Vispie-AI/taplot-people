@@ -75,6 +75,47 @@ describe("recordMyReview", () => {
     expect(mocks.setCandidateStatus).toHaveBeenCalledWith(expect.objectContaining({ status: "george_reviewed", verdict: "advance" }));
   });
 
+  it("normalizes actor name to HARLY_REVIEW_OWNER_NAME for alias owner accounts across advance, reject, and hold", async () => {
+    mocks.getWorkspaceContext.mockResolvedValue({
+      organization: { id: "ws-1" },
+      user: { id: "user-admin", name: "admin", email: "admin.alias@example.test" },
+    });
+    vi.stubEnv("HARLY_REVIEW_OWNER_EMAILS", "primary@example.test, admin.alias@example.test");
+    vi.stubEnv("HARLY_REVIEW_OWNER_NAME", "Workspace Owner");
+
+    await recordMyReview({ candidateId: CANDIDATE_ID, verdict: "advance" });
+    expect(mocks.setCandidateStatus).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        status: "george_reviewed",
+        verdict: "advance",
+        actor: { kind: "human", name: "Workspace Owner", id: "user-admin" },
+      }),
+    );
+
+    await recordMyReview({ candidateId: CANDIDATE_ID, verdict: "hold", holdDays: 14 });
+    expect(mocks.setCandidateStatus).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        status: "on_hold",
+        verdict: "hold",
+        actor: { kind: "human", name: "Workspace Owner", id: "user-admin" },
+      }),
+    );
+  });
+
+  it("does not apply HARLY_REVIEW_OWNER_NAME to non-owner reviewers", async () => {
+    vi.stubEnv("HARLY_REVIEW_OWNER_EMAILS", "owner@example.test");
+    vi.stubEnv("HARLY_REVIEW_OWNER_NAME", "Workspace Owner");
+    await recordMyReview({ candidateId: CANDIDATE_ID, verdict: "advance" });
+    expect(mocks.setCandidateStatus).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "interviewer_reviewed",
+        actor: { kind: "human", name: "Rae Reviewer", id: "user-1" },
+      }),
+    );
+  });
+
   it("puts a hold on for 30 days by default and respects custom holdDays", async () => {
     await recordMyReview({ candidateId: CANDIDATE_ID, verdict: "hold" });
     const call = mocks.setCandidateStatus.mock.calls[0]![0];
@@ -133,5 +174,22 @@ describe("undoMyReview", () => {
     mocks.undoCandidateReview.mockResolvedValue({ ok: false, code: "undo_window_expired" });
     const result = await undoMyReview({ candidateId: CANDIDATE_ID });
     expect(result).toEqual({ success: false, error: "已超过 5 分钟撤回窗口。" });
+  });
+
+  it("attributes undo to HARLY_REVIEW_OWNER_NAME for alias owner accounts", async () => {
+    mocks.getWorkspaceContext.mockResolvedValue({
+      organization: { id: "ws-1" },
+      user: { id: "user-admin", name: "admin", email: "admin.alias@example.test" },
+    });
+    vi.stubEnv("HARLY_REVIEW_OWNER_EMAILS", "admin.alias@example.test");
+    vi.stubEnv("HARLY_REVIEW_OWNER_NAME", "Workspace Owner");
+
+    const result = await undoMyReview({ candidateId: CANDIDATE_ID });
+    expect(result).toEqual({ success: true, restoredStatus: "pushed" });
+    expect(mocks.undoCandidateReview).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actor: { name: "Workspace Owner", id: "user-admin", isOwner: true },
+      }),
+    );
   });
 });

@@ -1,15 +1,69 @@
 import { describe, expect, it } from "vitest";
 
-import { parseReviewOwnerEmails, reviewRequestFor } from "./review-mapping";
+import { isReviewOwnerEmail, parseReviewOwnerEmails, resolveReviewActorName, reviewRequestFor } from "./review-mapping";
 
 const NOW = new Date("2026-12-01T00:00:00Z");
 const owners = parseReviewOwnerEmails(" Owner@Example.test, second@example.test ,,");
 
 describe("review owner emails", () => {
-  it("parses a comma list, lower-cased and trimmed; empty means nobody", () => {
+  it("parses comma-, semicolon-, or whitespace-separated lists, lower-cased and trimmed; empty means nobody", () => {
     expect([...owners]).toEqual(["owner@example.test", "second@example.test"]);
+    expect([...parseReviewOwnerEmails(' "Alpha@Example.test"; beta@example.test \n gamma@example.test ')]).toEqual([
+      "alpha@example.test",
+      "beta@example.test",
+      "gamma@example.test",
+    ]);
     expect(parseReviewOwnerEmails(undefined).size).toBe(0);
     expect(parseReviewOwnerEmails("").size).toBe(0);
+  });
+
+  it("matches owner emails case-insensitively", () => {
+    expect(isReviewOwnerEmail("  OWNER@example.test ", owners)).toBe(true);
+    expect(isReviewOwnerEmail("other@example.test", owners)).toBe(false);
+    expect(isReviewOwnerEmail("", owners)).toBe(false);
+  });
+});
+
+describe("resolveReviewActorName", () => {
+  it("uses the configured owner display name for matched owners even when the account name is generic", () => {
+    expect(
+      resolveReviewActorName({
+        userName: "admin",
+        userEmail: "admin@example.test",
+        isOwner: true,
+        ownerDisplayName: "  Workspace Owner  ",
+      }),
+    ).toBe("Workspace Owner");
+  });
+
+  it("falls back to user name or email when no owner display name is configured", () => {
+    expect(
+      resolveReviewActorName({
+        userName: "Rae Reviewer",
+        userEmail: "rae@example.test",
+        isOwner: true,
+        ownerDisplayName: "   ",
+      }),
+    ).toBe("Rae Reviewer");
+    expect(
+      resolveReviewActorName({
+        userName: "   ",
+        userEmail: "rae@example.test",
+        isOwner: true,
+        ownerDisplayName: undefined,
+      }),
+    ).toBe("rae@example.test");
+  });
+
+  it("never applies the owner display name to non-owners", () => {
+    expect(
+      resolveReviewActorName({
+        userName: "Sam Interviewer",
+        userEmail: "sam@example.test",
+        isOwner: false,
+        ownerDisplayName: "Workspace Owner",
+      }),
+    ).toBe("Sam Interviewer");
   });
 });
 
