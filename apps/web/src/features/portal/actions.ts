@@ -49,6 +49,7 @@ import {
 import { magicLinkDelivery } from "@/features/portal/magic-link-delivery";
 import { sendApplicationReceivedEmails } from "@/features/applications/notifications";
 import { verifyResumeUpload } from "@/features/applications/resume-upload";
+import { applyReadableResumeFileName } from "@/features/candidates/readable-file-name-service";
 import { lockApplicationPipelineOrder } from "@/features/applications/pipeline-order";
 import { getApplicationConflictMessage } from "@/features/applications/data";
 import {
@@ -416,14 +417,24 @@ export async function applyToJobAction(
       });
 
       if (verifiedResume) {
-        await tx.insert(candidateFiles).values({
-          workspaceId: session.workspaceId,
-          candidateId: session.candidateId,
-          fileName: verifiedResume.fileName,
-          fileUrl: verifiedResume.fileUrl,
-          fileType: verifiedResume.fileType,
-          fileSize: verifiedResume.fileSize,
-        });
+        const [storedResume] = await tx
+          .insert(candidateFiles)
+          .values({
+            workspaceId: session.workspaceId,
+            candidateId: session.candidateId,
+            fileName: verifiedResume.fileName,
+            fileUrl: verifiedResume.fileUrl,
+            fileType: verifiedResume.fileType,
+            fileSize: verifiedResume.fileSize,
+          })
+          .returning({ id: candidateFiles.id });
+        if (storedResume) {
+          await applyReadableResumeFileName(tx, {
+            workspaceId: session.workspaceId,
+            fileId: storedResume.id,
+            mode: "new",
+          });
+        }
       }
 
       if (Object.keys(validation.answers).length > 0) {

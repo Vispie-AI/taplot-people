@@ -19,6 +19,7 @@ import {
   publishPersistedDomainEvents,
 } from "@/server/events/emit";
 import { serializeCandidate } from "./service";
+import { applyReadableResumeFileName } from "./readable-file-name-service";
 import type { InterviewBookingResumeInput } from "./interview-booking-input";
 
 const digest = (bytes: Buffer) =>
@@ -322,6 +323,10 @@ export async function syncInterviewBookingResume(
           .returning({ id: applications.id });
         applicationId = createdApp?.id ?? null;
       }
+    }
+
+    if (fileId && !deduplicated) {
+      await applyReadableResumeFileName(tx, { workspaceId, fileId, mode: "new" });
     }
 
     // 6. Report whether the candidate has at least one resume file on profile.

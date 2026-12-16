@@ -255,6 +255,7 @@ not a rejection) or hold for 30 days.
 | `HARLY_REVIEW_OWNER_EMAILS` | empty | Comma-separated emails (case-insensitive) of the owners whose advance or do-not-advance review is recorded as `george_reviewed`. Everyone else's is recorded as `interviewer_reviewed`. With the default, every review counts as an interviewer review. |
 | `HARLY_REVIEW_OWNER_NAME` | empty | Optional canonical display name written to candidate review and undo events when the signed-in email matches `HARLY_REVIEW_OWNER_EMAILS`. Useful when an owner signs in through a secondary or generic admin credential account. |
 | `HARLY_BOSS_CHANNEL_PRESETS` | empty | Optional JSON array of `{ channel, label, shortLabel?, salutations?, machines?, aliases? }` objects used to normalize BOSS Zhipin recruiter salutations and Mac runner machine IDs into canonical channels. |
+| `HARLY_RESUME_POSTING_CHANNELS` | empty | Optional JSON array of `{ match, channel }` objects. When a stored resume has no recorded channel, a BOSS attachment name that contains `match` (compared without spaces or punctuation, e.g. `短剧编剧海外短剧_深圳_2040K`) is named with `channel`. List only postings that belong to exactly one account. |
 
 ## Anti-bot challenge
 

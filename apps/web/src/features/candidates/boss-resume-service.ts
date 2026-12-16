@@ -29,6 +29,10 @@ import { serializeCandidate } from "./service";
 import type { BossResumeInput } from "./boss-resume-input";
 import { upsertCandidateBossProvenance } from "@/features/boss-provenance/service";
 import { BOSS_CHANNEL_UNKNOWN } from "@harly/db/boss-provenance";
+import {
+  applyReadableResumeFileName,
+  refreshUnknownResumeFileNames,
+} from "./readable-file-name-service";
 
 const digest = (bytes: Buffer) =>
   createHash("sha256").update(bytes).digest("hex");
@@ -428,6 +432,19 @@ export async function importBossResume(
           .returning({ id: applications.id });
         applicationId = createdApp?.id ?? null;
       }
+    }
+
+    // Readable display/download name once channel and job are known; the
+    // storage key and sha256 dedup key are untouched.
+    if (existingFile) {
+      await refreshUnknownResumeFileNames(tx, workspaceId, candidate.id);
+    } else {
+      await applyReadableResumeFileName(tx, {
+        workspaceId,
+        fileId: file.id,
+        mode: "new",
+        source: input.source,
+      });
     }
 
     return {
