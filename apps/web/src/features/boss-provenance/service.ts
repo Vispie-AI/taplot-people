@@ -18,6 +18,7 @@ import {
 } from "@harly/db/boss-provenance";
 
 import { logAuditEvent } from "@/lib/audit-log";
+import { refreshUnknownResumeFileNames } from "@/features/candidates/readable-file-name-service";
 import type {
   BossProvenancePayload,
   BossProvenanceUpsertItem,
@@ -407,6 +408,12 @@ export async function upsertBossProvenanceBatch(params: {
         params.workspaceId,
         resolved.candidateId,
         payload,
+      );
+      // A resume stored before its channel was known gets its name fixed now.
+      await refreshUnknownResumeFileNames(
+        tx,
+        params.workspaceId,
+        resolved.candidateId,
       );
       written.push(saved);
     }

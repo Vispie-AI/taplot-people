@@ -30,6 +30,7 @@ import { buildQuestionAnswerRows } from "@/features/applications/questions";
 import { lockApplicationPipelineOrder } from "@/features/applications/pipeline-order";
 import { resolveEntryStage } from "@/features/pipeline/stage-resolver";
 import { verifyResumeUpload } from "@/features/applications/resume-upload";
+import { applyReadableResumeFileName } from "@/features/candidates/readable-file-name-service";
 import { emitWebhookEvent } from "@/server/webhooks/emit";
 import {
   persistDomainEvent,
@@ -512,15 +513,25 @@ export async function createPublicApplication(
       }
 
       if (verifiedResume) {
-        await tx.insert(candidateFiles).values({
-          workspaceId,
-          candidateId: candidate.id,
-          fileName: verifiedResume.fileName,
-          fileUrl: verifiedResume.fileUrl,
-          fileType: verifiedResume.fileType,
-          fileSize: verifiedResume.fileSize,
-          uploadedById: null,
-        });
+        const [storedResume] = await tx
+          .insert(candidateFiles)
+          .values({
+            workspaceId,
+            candidateId: candidate.id,
+            fileName: verifiedResume.fileName,
+            fileUrl: verifiedResume.fileUrl,
+            fileType: verifiedResume.fileType,
+            fileSize: verifiedResume.fileSize,
+            uploadedById: null,
+          })
+          .returning({ id: candidateFiles.id });
+        if (storedResume) {
+          await applyReadableResumeFileName(tx, {
+            workspaceId,
+            fileId: storedResume.id,
+            mode: "new",
+          });
+        }
       }
 
       await tx.insert(applicationStageHistory).values({

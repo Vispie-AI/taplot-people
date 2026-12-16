@@ -89,6 +89,20 @@ integration("BOSS attachment import with PostgreSQL", () => {
     expect(attached[0].contentHash).toBe(original.sha256);
   });
 
+  it("stores a readable display name and keeps the checksum key", async () => {
+    const original = { ...input("people-cli:readable"), source: "Jerry BOSS" };
+    const result = await importBossResume(workspaceId, original);
+    const [stored] = await db
+      .select()
+      .from(candidateFiles)
+      .where(eq(candidateFiles.id, result.fileId));
+    expect(stored.fileName).toMatch(
+      /^Synthetic Candidate_岗位不明_Jerry BOSS_\d{4}-\d{2}-\d{2}\.pdf$/,
+    );
+    expect(stored.contentHash).toBe(original.sha256);
+    expect(stored.fileUrl).toContain(original.sha256);
+  });
+
   it("serializes concurrent sources for the same bytes", async () => {
     const firstInput = input("rec-concurrent-a", "same concurrent original");
     const results = await Promise.all([
